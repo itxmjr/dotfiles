@@ -1,0 +1,12 @@
+antigravity
+appimagelauncher
+claude-code
+claude-desktop
+github-copilot-cli
+google-chrome
+lorien-bin
+onlyoffice-bin
+qoder
+snapper-rollback
+waydroid-helper
+yay

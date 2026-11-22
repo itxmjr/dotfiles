@@ -1,0 +1,24 @@
+# system units (enable with: sudo systemctl enable <unit>)
+bluetooth.service
+docker.service
+getty@.service
+keyd.service
+NetworkManager-dispatcher.service
+NetworkManager-wait-online.service
+NetworkManager.service
+sddm.service
+systemd-timesyncd.service
+ufw.service
+waydroid-container.service
+systemd-userdbd.socket
+remote-fs.target
+snapper-cleanup.timer
+snapper-timeline.timer
+# user units (enable with: systemctl --user enable <unit>)
+user:appimagelauncherd.service
+user:pipewire-pulse.service
+user:wireplumber.service
+user:xdg-user-dirs.service
+user:p11-kit-server.socket
+user:pipewire-pulse.socket
+user:pipewire.socket
