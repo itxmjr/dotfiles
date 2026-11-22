@@ -1,0 +1,118 @@
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "type": "data-raw",
+        "source": "\u001b[92m███┐   ███┐     ██┐██████┐ \n████┐ ████│     ██│██┌──██┐\n██┌████┌██│     ██│██████┌┘\n██│└██┌┘██│██   ██│██┌──██┐\n██│ └─┘ ██│└█████┌┘██│  ██│\n└─┘     └─┘ └────┘ └─┘  └─┘\u001b[0m",
+        "padding": {
+            "top": 2,
+            "right": 4
+        }
+    },
+    "display": {
+        "separator": " ➜  ",
+        "color": {
+            "keys": "light_green",
+            "title": "light_green"
+        }
+    },
+    "modules": [
+        "title",
+        "separator",
+        {
+            "type": "os",
+            "key": "OS                    "
+        },
+        {
+            "type": "host",
+            "key": "Host                  "
+        },
+        {
+            "type": "kernel",
+            "key": "Kernel                "
+        },
+        {
+            "type": "uptime",
+            "key": "Uptime                "
+        },
+        {
+            "type": "packages",
+            "key": "Packages              "
+        },
+        {
+            "type": "shell",
+            "key": "Shell                 "
+        },
+        {
+            "type": "display",
+            "key": "Display (BOE087E)     "
+        },
+        {
+            "type": "de",
+            "key": "Desktop Environment   "
+        },
+        {
+            "type": "wm",
+            "key": "Window Manager        "
+        },
+        {
+            "type": "wmtheme",
+            "key": "WM Theme              "
+        },
+        {
+            "type": "theme",
+            "key": "Theme                 "
+        },
+        {
+            "type": "icons",
+            "key": "Icons                 "
+        },
+        {
+            "type": "font",
+            "key": "Font                  "
+        },
+        {
+            "type": "cursor",
+            "key": "Cursor                "
+        },
+        {
+            "type": "terminal",
+            "key": "Terminal              "
+        },
+        {
+            "type": "terminalfont",
+            "key": "Terminal Font         "
+        },
+        {
+            "type": "cpu",
+            "key": "CPU                   "
+        },
+        {
+            "type": "gpu",
+            "key": "GPU                   "
+        },
+        {
+            "type": "memory",
+            "key": "Memory                "
+        },
+        {
+            "type": "swap",
+            "key": "Swap                  "
+        },
+        {
+            "type": "disk",
+            "key": "Disk (/)              "
+        },
+        {
+            "type": "localip",
+            "key": "Local IP (wlan0)      "
+        },
+        {
+            "type": "battery",
+            "key": "Battery (DELL M033W09)"
+        },
+        {
+            "type": "locale",
+            "key": "Locale                "
+        }
+    ]
+}

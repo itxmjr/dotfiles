@@ -1,0 +1,93 @@
+// Zed settings
+//
+// For information on how to configure Zed, see the Zed
+// documentation: https://zed.dev/docs/configuring-zed
+//
+// To see all of Zed's default settings without changing your
+// custom settings, run `zed: open default settings` from the
+// command palette (cmd-shift-p / ctrl-shift-p)
+{
+  "vim_mode": true,
+  "cli_default_open_behavior": "existing_window",
+  "agent": {
+    "dock": "right",
+    "favorite_models": [],
+    "model_parameters": []
+  },
+  "project_panel": {
+    "dock": "left"
+  },
+  "context_servers": {
+    
+  },
+  "agent_servers": {
+    "antigravity-acp": {
+      "type": "registry"
+    }
+  },
+  "ui_font_size": 16,
+  "buffer_font_size": 15,
+  "theme": {
+    "mode": "system",
+    "light": "One Dark",
+    "dark": "One Dark"
+  },
+  "experimental.theme_overrides": {
+    "background.appearance": "transparent",
+    "background": "#000000d9",
+    "editor.background": "#000000d9",
+    "editor.gutter.background": "#00000000",
+    "terminal.background": "#000000d9",
+    "panel.background": "#000000d9",
+    "tab_bar.background": "#00000000",
+    "tab.inactive_background": "#00000000",
+    "tab.active_background": "#00ff0018",
+    "title_bar.background": "#000000d9",
+    "status_bar.background": "#000000d9",
+    "elevated_surface.background": "#000000f2",
+    "surface.background": "#000000d9",
+
+    "text": "#d4d4d4",
+    "text.muted": "#8a8a8a",
+    "text.accent": "#00ff00",
+    "editor.foreground": "#e6e6e6",
+    "editor.line_number": "#5c5c5c",
+    "editor.active_line_number": "#00ff00",
+    "editor.active_line.background": "#ffffff0d",
+    "terminal.foreground": "#e6e6e6",
+    "terminal.ansi.green": "#00ff00",
+    "terminal.ansi.bright_green": "#33ff33",
+    "border": "#ffffff1a",
+    "border.variant": "#ffffff10",
+    "border.focused": "#00ff00",
+    "border.selected": "#00ff0080",
+    "element.selected": "#00ff0020",
+    "search.match_background": "#00ff0040",
+    "icon": "#c8c8c8",
+    "icon.muted": "#8a8a8a",
+    "icon.accent": "#00ff00",
+
+    "players": [
+      { "cursor": "#00ff00", "selection": "#00ff0033", "background": "#00ff00" }
+    ],
+
+    "syntax": {
+      "keyword": { "color": "#bf5fff", "font_weight": 700 },
+      "function": { "color": "#ffe600" },
+      "function.method": { "color": "#ffe600" },
+      "type": { "color": "#00e5ff" },
+      "constructor": { "color": "#00e5ff" },
+      "string": { "color": "#7dff6b" },
+      "number": { "color": "#ff9e3b" },
+      "boolean": { "color": "#ff9e3b" },
+      "constant": { "color": "#ff9e3b" },
+      "comment": { "color": "#6b7280", "font_style": "italic" },
+      "variable": { "color": "#e6e6e6" },
+      "property": { "color": "#9ad1ff" },
+      "attribute": { "color": "#ff4fa3" },
+      "tag": { "color": "#bf5fff" },
+      "operator": { "color": "#c0c0c0" },
+      "punctuation": { "color": "#8a8a8a" }
+    }
+  }
+}

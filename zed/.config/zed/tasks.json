@@ -1,0 +1,7 @@
+[
+  {
+    "label": "CP: build + test",
+    "command": "cd \"$ZED_DIRNAME\" && g++ -std=c++20 -O2 -Wall -fsanitize=address,undefined -o code main.cpp && oj t -N -c ./code",
+    "reveal": "always"
+  }
+]

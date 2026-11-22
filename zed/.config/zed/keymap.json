@@ -1,0 +1,15 @@
+// Zed keymap
+[
+  {
+    "context": "Workspace",
+    "bindings": {
+      "ctrl-shift-t": ["task::Spawn", { "task_name": "CP: build + test" }]
+    },
+  },
+  {
+    "context": "Editor && vim_mode == normal",
+    "bindings": {
+      "space t": ["task::Spawn", { "task_name": "CP: build + test" }]
+    },
+  },
+]
