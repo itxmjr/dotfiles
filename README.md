@@ -82,7 +82,9 @@ mkdir -p tmux/.config && mv ~/.config/tmux tmux/.config/
 stow -t ~ tmux
 ```
 
-Then add the package name to `ALL_PACKAGES` in `install.sh`. A new `/etc` file goes in `system/files.txt` (`<mode> <path>`), followed by `sudo system/collect.sh`.
+Then add the package name to `ALL_PACKAGES` in `install.sh`.
+
+> ⚠️ When stowing `ssh`, `gh`, `bin`, or `claude` by hand, always pass `--no-folding` (e.g. `stow --no-folding -t ~ ssh`). Otherwise, on a fresh home, stow links the whole directory to the repo, and private keys, tokens, or app data written there later would land inside this repo. `install.sh` does this for you. A new `/etc` file goes in `system/files.txt` (`<mode> <path>`), followed by `sudo system/collect.sh`.
 
 ## 🔐 Secrets
 

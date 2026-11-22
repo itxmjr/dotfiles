@@ -8,6 +8,10 @@ set -euo pipefail
 
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ALL_PACKAGES=(zsh git ssh nvim kitty fastfetch zed fontconfig gh bin claude agents)
+# Packages whose target dirs also hold private or runtime files (keys, tokens,
+# sessions, ~/.local/share). Never fold these into one directory symlink, or
+# those files would be written into the repo working tree.
+NO_FOLD=(ssh gh bin claude)
 if (( $# )); then PACKAGES=("$@"); else PACKAGES=("${ALL_PACKAGES[@]}"); fi
 BACKUP="$HOME/.dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
 
@@ -75,8 +79,13 @@ done
 say "stowing: ${PACKAGES[*]}"
 mkdir -p "$HOME/.config" "$HOME/.local/bin" "$HOME/.ssh" "$HOME/.claude"
 chmod 700 "$HOME/.ssh"
+fold=(); nofold=()
+for p in "${PACKAGES[@]}"; do
+  if [[ " ${NO_FOLD[*]} " == *" $p "* ]]; then nofold+=("$p"); else fold+=("$p"); fi
+done
 # plain stow (not -R): idempotent, and -R trips over the foreign ~/.claude/skills/* links
-stow -t "$HOME" "${PACKAGES[@]}"
+(( ${#fold[@]} ))   && stow -t "$HOME" "${fold[@]}"
+(( ${#nofold[@]} )) && stow --no-folding -t "$HOME" "${nofold[@]}"
 
 # --- KDE Plasma (copied, not stowed) — only on a full install
 if (( $# == 0 )) && command -v plasmashell >/dev/null; then
