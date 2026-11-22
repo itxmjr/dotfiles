@@ -1,0 +1,6 @@
+[Daemon]
+Timeout=15
+
+[Greeter][Wallpaper][org.kde.image][General]
+Image=/home/mjr/Documents/Configs/Black Arch.png
+PreviewImage=/home/mjr/Documents/Configs/Black Arch.png

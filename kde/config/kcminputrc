@@ -1,0 +1,18 @@
+[Keyboard]
+RepeatDelay=250
+
+[Libinput][1267][11175][ELAN900C:00 04F3:2BA7]
+Enabled=false
+
+[Libinput][1739][52837][DELL0A20:00 06CB:CE65 Mouse]
+PointerAccelerationProfile=1
+
+[Libinput][1739][52837][DELL0A20:00 06CB:CE65 Touchpad]
+NaturalScroll=true
+PointerAcceleration=0.400
+PointerAccelerationProfile=2
+ScrollFactor=1
+
+[Mouse]
+cursorSize=22
+cursorTheme=Bibata-Modern-Ice
