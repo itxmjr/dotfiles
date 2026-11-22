@@ -1,0 +1,5 @@
+# Machine-specific files saved for REFERENCE ONLY (contain disk/partition UUIDs).
+# Collected into system/reference/; never installed automatically.
+# On a new install, compare by hand — see docs/arch-btrfs-snapper.md.
+/etc/fstab
+/boot/loader/entries/*.conf

@@ -1,0 +1,17 @@
+# btrfs subvolumes (collected 2026-11-22)
+ID 256 gen 40633 top level 5 path @
+ID 257 gen 40593 top level 5 path @.snapshots
+ID 258 gen 40633 top level 5 path @home
+ID 259 gen 40633 top level 5 path @log
+ID 260 gen 40590 top level 5 path @pkg
+ID 261 gen 54 top level 256 path var/lib/portables
+ID 262 gen 54 top level 256 path var/lib/machines
+
+# mounts
+TARGET                  SOURCE                         FSTYPE OPTIONS
+/                       /dev/mapper/root[/@]           btrfs  rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvolid=256,subvol=/@
+├─/.snapshots           /dev/mapper/root[/@.snapshots] btrfs  rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvolid=257,subvol=/@.snapshots
+├─/home                 /dev/mapper/root[/@home]       btrfs  rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvolid=258,subvol=/@home
+├─/var/cache/pacman/pkg /dev/mapper/root[/@pkg]        btrfs  rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvolid=260,subvol=/@pkg
+├─/var/log              /dev/mapper/root[/@log]        btrfs  rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvolid=259,subvol=/@log
+└─/boot                 /dev/sda1                      vfat   rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro

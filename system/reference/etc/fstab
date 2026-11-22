@@ -1,0 +1,23 @@
+# Static information about the filesystems.
+# See fstab(5) for details.
+
+# <file system> <dir> <type> <options> <dump> <pass>
+# /dev/mapper/ainstsda2
+UUID=e2cd85db-70c4-4c94-bdf9-24c3c37c44b2	/         	btrfs     	rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvol=/@	0 0
+
+# /dev/mapper/ainstsda2
+UUID=e2cd85db-70c4-4c94-bdf9-24c3c37c44b2	/.snapshots	btrfs     	rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvol=/@.snapshots	0 0
+
+# /dev/mapper/ainstsda2
+UUID=e2cd85db-70c4-4c94-bdf9-24c3c37c44b2	/home     	btrfs     	rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvol=/@home	0 0
+
+# /dev/mapper/ainstsda2
+UUID=e2cd85db-70c4-4c94-bdf9-24c3c37c44b2	/var/cache/pacman/pkg	btrfs     	rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvol=/@pkg	0 0
+
+# /dev/mapper/ainstsda2
+UUID=e2cd85db-70c4-4c94-bdf9-24c3c37c44b2	/var/log  	btrfs     	rw,relatime,compress=zstd:3,ssd,space_cache=v2,subvol=/@log	0 0
+
+# /dev/sda1
+UUID=A1C5-E196      	/boot     	vfat      	rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro	0 2
+
+UUID=e2cd85db-70c4-4c94-bdf9-24c3c37c44b2  /btrfs  btrfs  subvolid=5,noauto  0 0

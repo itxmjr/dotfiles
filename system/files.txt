@@ -1,0 +1,11 @@
+# System files deployed by system/install.sh (copied as root, NOT symlinked).
+# Format: <mode> <absolute path>     — repo copy lives at system/root/<path>
+# Keep machine-specific files (fstab, boot entries with UUIDs) in reference.txt instead.
+640 /etc/snapper/configs/root
+644 /etc/conf.d/snapper
+644 /etc/snapper-rollback.conf
+644 /etc/keyd/default.conf
+755 /usr/local/bin/toggle-led.py
+644 /etc/mkinitcpio.conf
+644 /etc/pacman.conf
+644 /boot/loader/loader.conf
