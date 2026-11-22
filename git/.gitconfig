@@ -1,0 +1,14 @@
+[user]
+	name = M Jawad ur Rehman
+	email = itxmjr@gmail.com
+	signingkey = 4F4229186AA10513
+[commit]
+	gpgsign = true
+[tag]
+	gpgsign = true
+[credential "https://github.com"]
+	helper = 
+	helper = !/usr/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !/usr/bin/gh auth git-credential
