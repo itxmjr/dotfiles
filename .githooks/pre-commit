@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Block commits that contain secrets. This repo is public.
+# Enabled by install.sh:  git config core.hooksPath .githooks
+set -euo pipefail
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner || {
+    echo "✖ gitleaks found a possible secret in staged changes. Commit blocked." >&2
+    exit 1
+  }
+else
+  echo "⚠ gitleaks not installed (sudo pacman -S gitleaks); running basic pattern check only." >&2
+fi
+
+# Extra patterns (always runs, also a fallback when gitleaks is missing)
+pattern='github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{30,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+if git diff --cached -U0 --no-color | command grep -E '^\+' | command grep -qE "$pattern"; then
+  echo "✖ Secret-looking string in staged changes. Commit blocked:" >&2
+  git diff --cached --name-only -G "$pattern" >&2
+  exit 1
+fi
+
+# Never allow these paths, whatever .gitignore says
+if git diff --cached --name-only | command grep -qE '(^|/)(id_(rsa|ed25519|ecdsa)$|\.secrets|hosts\.yml$|\.credentials\.json$|\.zsh_history$)'; then
+  echo "✖ Sensitive file staged. Commit blocked." >&2
+  exit 1
+fi

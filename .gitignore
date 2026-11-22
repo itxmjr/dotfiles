@@ -1,0 +1,47 @@
+# ------------------------------------------------------------
+# Safety net: this repo is PUBLIC. Secrets live in Bitwarden.
+# ------------------------------------------------------------
+
+# Keys & certificates
+id_*
+!id_*.pub
+*.pem
+*.key
+*.p12
+*.pfx
+*.gpg
+*.asc
+private-keys-v1.d/
+openpgp-revocs.d/
+
+# Tokens / credentials / env files
+.secrets*
+.env
+.env.*
+/env
+.npmrc
+hosts.yml
+.credentials.json
+*.token
+
+# Shell & editor state
+*_history
+.zcompdump*
+.viminfo
+*.swp
+
+# Claude / agent runtime state (only config is tracked)
+.claude/projects/
+.claude/sessions/
+.claude/shell-snapshots/
+.claude/plans/
+.claude/backups/
+.claude/cache/
+.claude/state/
+.claude/plugins/
+.claude/*.log
+.claude/skills/synced/
+
+# Misc
+*.bak
+*.orig
