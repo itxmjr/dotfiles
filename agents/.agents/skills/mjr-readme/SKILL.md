@@ -1,11 +1,12 @@
 ---
-name: readme-template
-description: Write or rewrite a README.md for any of MJR's (itxmjr) projects in his standard format - emoji title, shields.io badges, features, tech stack, install, usage, project structure, contributing, license, connect footer. Use whenever the user asks to create, generate, improve, or fix a README, project docs, or a GitHub repo description, even if they don't say "template".
+name: mjr-readme
+description: MJR's README template, usable for anyone's project - emoji title, shields.io badges, features, tech stack, install, usage, project structure, contributing, license, and a Connect footer built from the author details the user gives. Use whenever the user asks to create, generate, improve, or fix a README, project docs, or a GitHub repo description, even if they don't say "template".
 ---
 
-# README Template (MJR style)
+# mjr-readme
 
-Generate README.md files that match the author's existing style. Always inspect the actual repo first. Never write from assumptions.
+Generate README.md files in this template's style for any author. Nothing about the author is assumed or
+hardcoded: name and links come from the user. Always inspect the actual repo first. Never write from assumptions.
 
 ## Before writing
 
@@ -13,6 +14,11 @@ Generate README.md files that match the author's existing style. Always inspect 
 2. Take versions, commands, ports, and env vars from those files. Do not guess.
 3. Find the real GitHub URL (`git remote get-url origin`). Never leave `yourusername` or similar placeholders.
 4. Decide which optional sections apply (see table at the bottom). Delete sections that don't apply. Do not pad.
+5. **Ask the user for the author details every time** before writing the footer, in one question:
+   - the name to show ("Built with ❤️ by …");
+   - which links to show, each with its URL: portfolio, LinkedIn, GitHub, YouTube, X, Fiverr, Upwork, other.
+   Show only the links the user gives. Never fill one in from memory, the git config or an earlier project.
+   If the user says no footer, leave section 17 out.
 
 ## Output structure (in this order)
 
@@ -134,7 +140,10 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 Only claim MIT if a LICENSE file exists or the user confirms. If missing, tell the user to add one.
 
-### 17. 🌐 Connect footer (always last)
+### 17. 🌐 Connect footer (last; built from the user's answers)
+
+Same look every time: one shields.io badge per link, `for-the-badge` style, centered, then one line with the
+name. Keep the badge for each link exactly as below; leave out any link the user did not give.
 
 ```markdown
 ---
@@ -143,17 +152,23 @@ Only claim MIT if a LICENSE file exists or the user confirms. If missing, tell t
 
 <div align="center">
 
-<a href="https://mjawad.tech"><img src="https://img.shields.io/badge/M%20Jawad-Portfolio-39ff14?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=000000" alt="Portfolio" /></a>
-<a href="https://linkedin.com/in/itxmjr"><img src="https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn" /></a>
-<a href="https://github.com/itxmjr"><img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" /></a>
-<a href="https://youtube.com/@aibymjr"><img src="https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube" /></a>
-<a href="https://www.fiverr.com/aibymjr"><img src="https://img.shields.io/badge/Fiverr-1DBF73?style=for-the-badge&logo=fiverr&logoColor=white" alt="Fiverr" /></a>
-<a href="https://www.upwork.com/freelancers/~011c75cbed1d1a6c4b"><img src="https://img.shields.io/badge/Upwork-14A800?style=for-the-badge&logo=upwork&logoColor=white" alt="Upwork" /></a>
+<a href="<PORTFOLIO_URL>"><img src="https://img.shields.io/badge/<NAME_URL_ENCODED>-Portfolio-39ff14?style=for-the-badge&logo=googlechrome&logoColor=white&labelColor=000000" alt="Portfolio" /></a>
+<a href="<LINKEDIN_URL>"><img src="https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn" /></a>
+<a href="<GITHUB_URL>"><img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" /></a>
+<a href="<YOUTUBE_URL>"><img src="https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube" /></a>
+<a href="<X_URL>"><img src="https://img.shields.io/badge/X-000000?style=for-the-badge&logo=x&logoColor=white" alt="X" /></a>
+<a href="<FIVERR_URL>"><img src="https://img.shields.io/badge/Fiverr-1DBF73?style=for-the-badge&logo=fiverr&logoColor=white" alt="Fiverr" /></a>
+<a href="<UPWORK_URL>"><img src="https://img.shields.io/badge/Upwork-14A800?style=for-the-badge&logo=upwork&logoColor=white" alt="Upwork" /></a>
 
-<sub>Built with ❤️ by M Jawad ur Rehman.</sub>
+<sub>Built with ❤️ by <AUTHOR_NAME>.</sub>
 
 </div>
 ```
+
+- `<NAME_URL_ENCODED>`: the author's short name for the portfolio badge, spaces as `%20`, dashes as `--`.
+- A link the user gives that has no badge above: the same `for-the-badge` style with the site's logo
+  (simpleicons name) and brand colour.
+- No placeholder may be left in the file. A link without a URL is removed, not left empty.
 
 ## Section applicability
 
