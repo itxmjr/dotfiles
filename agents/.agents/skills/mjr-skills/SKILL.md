@@ -1,0 +1,53 @@
+---
+name: mjr-skills
+description: Index of MJR's own skills (mjr-*) and a setup wizard for a project. Says which skill fits what the user is about to do, and on request sets a project up - asks how the project works, writes a short "skills for this project" section into its CLAUDE.md, and, if the user runs parallel sessions, creates the git-ignored board and installs the board hooks. Use when the user types /mjr-skills, asks which skill to use, or starts work in a new project.
+---
+
+# mjr-skills
+
+## The skills
+
+| Skill | Use it when |
+|---|---|
+| `mjr-commit` | work is ready to commit: plan the seam commits, ask, then commit (signed); never pushes |
+| `mjr-pr` | a branch is ready for a pull request: title, body from the diff, evidence, Not verified, claim check |
+| `mjr-preflight` | before a commit or PR: run the repo's CI steps locally and get an evidence table |
+| `mjr-review` | review a PR or branch adversarially; report only reproduced findings |
+| `mjr-coordinate` | you lead several parallel sessions: board, briefs, worktrees, messages, decisions |
+| `mjr-worker` | a session is one of those parallel workers |
+| `mjr-readme` | write or fix a README in the template's style |
+
+A project's own skills come first where they overlap (for example a project PR skill over `mjr-pr`).
+
+## When asked "which skill?"
+
+Name one skill (or a short sequence, such as `mjr-preflight` → `mjr-commit` → `mjr-pr`) and one line why.
+
+## Setting a project up (`/mjr-skills setup`)
+
+Ask, in one round (multiple choice where possible), only what the repo cannot tell you:
+1. How changes land: pull requests to a base branch (which one, which remote or fork), or direct commits.
+2. Who reviews, and whether there is a PR template or format to follow.
+3. Whether commits are signed and who pushes (default: the user pushes).
+4. Whether you will run parallel sessions here.
+5. Anything private: folders that must never be committed, secrets files never to open.
+
+Read the rest yourself: CI config, test commands, existing `.claude/` skills, CLAUDE.md, AGENTS.md.
+
+Then show what you will write, and write it only after a yes:
+
+- **CLAUDE.md** (the project's own, or `.claude/CLAUDE.md` if the user keeps it private): a short section
+  "Skills for this project" listing which `mjr-*` and project skills to use for commit, PR, checks and review,
+  and the answers above (base branch, remote, who pushes, private folders).
+- **If parallel sessions** (lead and workers):
+  - a board folder, git-ignored: `.mjr/` at the repo root, added to `.git/info/exclude` (never committed),
+    with `board.md`, `claims.md`, `log.md` and the folders `briefs/`, `proposals/`, `inbox/`;
+  - `.mjr/config.json`: `{"board": ".mjr", "base": "<branch>", "heavy": [<slow scripts>], "links": [".mjr", <private folders>]}`;
+  - the hooks in the project's `.claude/settings.local.json` (keep any hooks already there, add after them):
+    - SessionStart → `python3 -I "$HOME/.claude/skills/mjr-coordinate/hooks/mjr_hooks.py" session-start`
+    - PreToolUse `Edit|Write|MultiEdit|NotebookEdit` → `… mjr_hooks.py claims`
+    - PreToolUse `Bash` → `… mjr_hooks.py heavy`
+  - test each hook with a sample input before saying it is on.
+
+A project that keeps its private files elsewhere (for example `_x_private/plans`) points `board` there in
+`.claude/mjr.json` instead of creating `.mjr/`.
