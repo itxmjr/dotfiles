@@ -40,8 +40,8 @@ old address is lost. So every report goes, in this order:
 1. **Check what you name.** Every file the report points to exists on disk (`ls` it). A write can be refused by
    a hook after you meant to make it.
 2. **Write it down.** Overwrite `status/<name>.md` with the report below (first line = the state line), and
-   append a log line `- <date time> <name>: <STATE> <one line>` to `log.md`. The lead's board watch wakes on
-   that log line even when no message arrives.
+   append a log line `- <date time> <name>: <STATE> <one line>` to `log.md`. A lead that was closed reads
+   these when it starts again.
 3. **Send it** with `SendMessage` to the name on the first line of `lead.md` (read it again each time). To
    reply to a lead message, use its `from`.
 4. **If the send fails:** `ListAgents`, look for the lead (the name in `lead.md`, or a session in the lead's

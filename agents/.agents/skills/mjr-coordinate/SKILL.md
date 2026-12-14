@@ -32,22 +32,23 @@ another worker's claimed file is blocked; a second heavy job is blocked (`wait-h
 
 ## Staying reachable (do this first, at every start, resume and compaction)
 
-Workers send to the lead's session name, and the lead learns about reports from messages. Both break when the
-lead's session restarts: the address changes, a message to the old one is lost, the worker waits for a yes that
-never comes, and nothing wakes the lead. So:
+Workers send to the lead's session name; a message wakes an idle session by itself. What breaks is the address:
+an unnamed session gets a new one when it restarts, a message to the old one is lost, and the worker waits for a
+yes that never comes. So:
 
-1. **A stable name.** At setup, ask the user once to name this session (`/rename <project>-lead`).
-   `ListAgents` prints your own name on its first line; if the first line of `lead.md` differs, write it there.
-2. **The board watch.** Arm a `Monitor` on `log.md` that prints only the lines you act on, with the longest
-   timeout:
-   `tail -n0 -F <board>/log.md | grep --line-buffered -E ': (READY-TO-COMMIT|READY-TO-PUSH|BLOCKED|DONE|UNDELIVERED|IN-REVIEW)'`.
-   Each event: read that worker's `status/<worker>.md`, check it, report to the user. When the watch expires,
-   re-arm it straight away (the expiry notice is what keeps you awake between reports).
-3. **Catch up.** Read every `status/<worker>.md` and the log since your last `lead:` line. Anything READY,
-   BLOCKED or UNDELIVERED goes to the user now, checked, before anything else.
-4. **Re-announce** only if your name changed: one status message to each live worker with the new name (not an
+1. **A stable name.** At setup, ask the user once to name this session (`/rename <project>-lead`); the name
+   survives restarts and compactions. `ListAgents` prints your own name on its first line; if the first line of
+   `lead.md` differs, write it there.
+2. **Catch up.** Read every `status/<worker>.md` (the session-start hook prints their first lines) and the log
+   since your last `lead:` line. Anything READY, BLOCKED or UNDELIVERED goes to the user now, checked, before
+   anything else. This covers reports sent while your session was closed.
+3. **Re-announce** only if your name changed: one status message to each live worker with the new name (not an
    instruction, so no yes needed). A worker in the list under an unexpected name is still the one in its
    worktree; match it by the board row, not by name.
+
+Only if the session cannot keep a stable name: arm a `Monitor` on `log.md`
+(`tail -n0 -F <board>/log.md | grep --line-buffered -E ': (READY-TO-COMMIT|READY-TO-PUSH|BLOCKED|DONE|UNDELIVERED)'`,
+longest timeout, re-armed on expiry). With a stable name it adds nothing.
 
 If a worker's session is gone (not in `ListAgents`), write the message to its inbox (newest on top) and ask the
 user to open it; send it again once it shows up.
@@ -70,7 +71,7 @@ user to open it; send it again once it shows up.
   after the user said it. You never approve on the user's behalf.
 - Keep messages short and point to files instead of repeating them. A worker that is closed gets the message in
   `inbox/<worker>.md`.
-- Never poll. The board watch wakes you on a report; `notify_when_idle` covers a worker that went quiet.
+- Never poll. A worker's message wakes you; `notify_when_idle` covers a worker that went quiet.
 - A worker's report that says a file exists: check the file is on disk before you rely on it.
 
 ## Reading a worker's message
@@ -96,7 +97,7 @@ One compact block per round, not a relay of every message:
 
 Then each decision with your recommendation and one line of reason. End every report with one line: what is
 running now, what is idle, and what waits on the user (or on someone else), so a stall is visible at a glance.
-Then wait, with the board watch armed.
+Then wait.
 
 ## Keeping workers aligned
 

@@ -180,11 +180,11 @@ def main():
             out.append(f'Report = write status/{name}.md and a log line first, then SendMessage (mjr-worker).')
         elif is_lead(cfg, root):
             out.append(f'[mjr board] You are the LEAD ({source}). Before anything else:\n'
-                       '  1. ListAgents; write your own session name as the first line of lead.md if it changed.\n'
-                       '  2. Arm the board watch (Monitor on log.md, see mjr-coordinate) and re-arm it on every expiry.\n'
-                       '  3. Read every worker\'s status file and the log since your last lead line; check and report\n'
-                       '     anything READY/BLOCKED/UNDELIVERED to the user.\n'
-                       '  4. If your name changed, tell each live worker your name (a status message, no instruction).')
+                       '  1. ListAgents; write your own session name as the first line of lead.md if it changed\n'
+                       '     (an unnamed session: ask the user to /rename it once, see mjr-coordinate).\n'
+                       '  2. Read every worker\'s status file (below) and the log since your last lead line; check and\n'
+                       '     report anything READY/BLOCKED/UNDELIVERED to the user.\n'
+                       '  3. If your name changed, tell each live worker your name (a status message, no instruction).')
             if lead_name:
                 out.append(f'lead.md says: "{lead_name}"')
             rows = [c for c in table(os.path.join(board, 'board.md')) if len(c) >= 2 and c[0]]
