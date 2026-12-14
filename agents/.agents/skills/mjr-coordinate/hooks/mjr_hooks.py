@@ -113,12 +113,13 @@ def main():
         rel = os.path.relpath(real, os.path.realpath(root))
         if rel.startswith('..') or real.startswith(os.path.realpath(board) + os.sep):
             return
-        for cells in table(os.path.join(board, 'claims.md')):
-            if len(cells) < 2 or not cells[0]:
-                continue
-            glob, owner = cells[0], cells[1]
-            hit = fnmatch.fnmatch(rel, glob) or rel == glob.rstrip('/') or rel.startswith(glob.rstrip('/') + '/')
-            if hit and owner != name:
+        rows = [c for c in table(os.path.join(board, 'claims.md')) if len(c) >= 2 and c[0]]
+        # A row naming this exact file wins over folder/glob rows, so the lead can lend one file.
+        exact = [c[1] for c in rows if rel == c[0].rstrip('/')]
+        owners = exact or [c[1] for c in rows
+                           if fnmatch.fnmatch(rel, c[0]) or rel.startswith(c[0].rstrip('/') + '/')]
+        for owner in owners:
+            if owner != name:
                 block(f'[mjr claims] {rel} is claimed by worker "{owner}" ({cfg["board"]}/claims.md). '
                       f'Do not edit it from here: tell the lead (SendMessage) what you need changed.')
         return

@@ -16,8 +16,8 @@ No config yet: run `mjr-skills` to set the project up first.
 
 | File | Who writes | What |
 |---|---|---|
-| `board.md` | lead | one row per worker: `worker \| worktree \| branch \| base \| state \| waiting on` |
-| `claims.md` | lead | `path or glob \| worker \| since`; a claimed file is edited only from its worker's worktree |
+| `board.md` | lead | one row per worker: `worker \| worktree \| branch \| base \| state \| waiting on`; the worktree is an absolute path (the hooks match it against the worker's cwd) |
+| `claims.md` | lead | `path or glob \| worker \| since`; a claimed file is edited only from its worker's worktree. A row naming one exact file beats folder/glob rows: that is how the lead lends one file to another worker (user's yes first; remove the row when the loan ends). The worker cell is the bare worker name. |
 | `log.md` | everyone | append-only `- <date time> <worker\|lead>: <event>` (commit, PR up, finding, blocker) |
 | `briefs/<worker>.md` | lead | the worker's goal, scope, owned files, base SHA, rules, what "done" means |
 | `proposals/<worker>-<n>.md` | worker | each plan or commit plan, numbered; approvals point to these |
