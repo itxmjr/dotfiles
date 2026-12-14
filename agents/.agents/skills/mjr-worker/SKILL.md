@@ -11,8 +11,10 @@ your one item well, stay in your lane, and keep the lead informed in few words.
 ## Start
 
 1. Find the config (`.claude/mjr.json` or `.mjr/config.json`) and the board it names.
-2. Read `briefs/<name>.md`, your row in `board.md`, your claims in `claims.md`, `inbox/<name>.md`, and the last
-   lines of `log.md`. The project's own instructions (CLAUDE.md, AGENTS.md) still apply in full.
+2. Read `briefs/<name>.md`, your row in `board.md`, your claims in `claims.md`, `inbox/<name>.md` (its top
+   section is the newest), `status/<name>.md` (where you stopped), `lead.md` (the lead's name), and the last
+   lines of `log.md`. The project's own instructions (CLAUDE.md, AGENTS.md) still apply in full. After a
+   compaction or restart, do this again before going on.
 3. Check you are where the brief says: `git branch --show-current`, `git rev-parse --short HEAD`, base SHA.
 4. If anything in the brief is unclear or conflicts with the repo, ask the lead before writing code.
 
@@ -21,8 +23,10 @@ your one item well, stay in your lane, and keep the lead informed in few words.
 - **Edit only what you claimed.** Need another file? Ask the lead to claim it for you first. (A hook blocks
   edits to files another worker claimed.)
 - **Plans and commit plans go in a file**: `proposals/<name>-<n>.md` (n counts up). Messages point to the file.
-- **One heavy job at a time on the machine** (the config's `heavy` list): wait for a running one with a
-  ps-count loop. (A hook blocks starting a second.)
+- **One heavy job at a time on the machine** (the config's `heavy` list). A hook blocks starting a second. To
+  queue, run `python3 -I "$HOME/.claude/skills/mjr-coordinate/hooks/mjr_hooks.py" wait-heavy && <your command>`
+  (in the background if it may wait long). Never write your own `pgrep -f`/`ps | grep` wait loop: it matches its
+  own shell and waits forever.
 - **Log** each real step: `- <date time> <name>: <event>` in `log.md` (and your status file, if the project
   keeps one).
 - Something outside your scope (another team's bug, a shared-file change): log it and tell the lead. Don't fix
@@ -30,7 +34,21 @@ your one item well, stay in your lane, and keep the lead informed in few words.
 
 ## Talking to the lead
 
-Send with `SendMessage` to the lead; reply to a lead message by its `from`. Use this form and nothing more:
+**The board is the record; a message is only the nudge.** Lead sessions restart and compact, and a message to an
+old address is lost. So every report goes, in this order:
+
+1. **Check what you name.** Every file the report points to exists on disk (`ls` it). A write can be refused by
+   a hook after you meant to make it.
+2. **Write it down.** Overwrite `status/<name>.md` with the report below (first line = the state line), and
+   append a log line `- <date time> <name>: <STATE> <one line>` to `log.md`. The lead's board watch wakes on
+   that log line even when no message arrives.
+3. **Send it** with `SendMessage` to the name on the first line of `lead.md` (read it again each time). To
+   reply to a lead message, use its `from`.
+4. **If the send fails:** `ListAgents`, look for the lead (the name in `lead.md`, or a session in the lead's
+   checkout), retry once. Still failing: append `- <date time> <name>: UNDELIVERED <STATE>` to `log.md`, and
+   end your turn by printing the report, so the user sees it in this terminal. Never stop silently.
+
+Use this form and nothing more:
 
 ```
 [<name>] <STATE> <branch>@<sha7> base <sha7>
@@ -51,5 +69,8 @@ No long prose; the proposal file holds the detail. Numbers come from commands yo
 
 ## Finish
 
-When your PR is up (the user pushed it) or your item is done: send `[<name>] DONE …`, log it, and stop.
-The lead releases your claims and updates the board.
+When your PR is up (the user pushed it) or your item is done: report `[<name>] DONE …` the usual way
+(status file, log line, message) and stop. The lead releases your claims and updates the board.
+
+While you wait for a yes, you are idle, not done: the status file says what you wait for. If nothing comes and
+the user asks you directly, show them your status file.

@@ -41,8 +41,12 @@ Then show what you will write, and write it only after a yes:
   and the answers above (base branch, remote, who pushes, private folders).
 - **If parallel sessions** (lead and workers):
   - a board folder, git-ignored: `.mjr/` at the repo root, added to `.git/info/exclude` (never committed),
-    with `board.md`, `claims.md`, `log.md` and the folders `briefs/`, `proposals/`, `inbox/`;
-  - `.mjr/config.json`: `{"board": ".mjr", "base": "<branch>", "heavy": [<slow scripts>], "links": [".mjr", <private folders>]}`;
+    with `board.md`, `claims.md`, `log.md`, `lead.md` and the folders `briefs/`, `proposals/`, `inbox/`,
+    `status/`;
+  - `.mjr/config.json`: `{"board": ".mjr", "base": "<branch>", "heavy": [<slow scripts>], "links": [".mjr", <private folders>]}`
+    (add `"lead": "<abs path>"` only if the lead does not run in the main checkout);
+  - ask the user to name the lead session once (`/rename <project>-lead`) and write that name as the first
+    line of `lead.md`: workers send to it, and it survives the lead's restarts;
   - the hooks in the project's `.claude/settings.local.json` (keep any hooks already there, add after them):
     - SessionStart → `python3 -I "$HOME/.claude/skills/mjr-coordinate/hooks/mjr_hooks.py" session-start`
     - PreToolUse `Edit|Write|MultiEdit|NotebookEdit` → `… mjr_hooks.py claims`
