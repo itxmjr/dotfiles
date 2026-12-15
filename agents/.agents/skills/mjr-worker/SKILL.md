@@ -23,8 +23,8 @@ your one item well, stay in your lane, and keep the lead informed in few words.
 - **Edit only what you claimed.** Need another file? Ask the lead to claim it for you first. (A hook blocks
   edits to files another worker claimed.)
 - **Plans and commit plans go in a file**: `proposals/<name>-<n>.md` (n counts up). Messages point to the file.
-- **One heavy job at a time on the machine** (the config's `heavy` list). A hook blocks starting a second. To
-  queue, run `python3 -I "$HOME/.claude/skills/mjr-coordinate/hooks/mjr_hooks.py" wait-heavy && <your command>`
+- **Heavy jobs only when the machine has room** (the config's `heavy` list). Alone a heavy job always runs; a hook
+  blocks a second one while the machine is busy (too many jobs, high load or low memory). To queue, run `python3 -I "$HOME/.claude/skills/mjr-coordinate/hooks/mjr_hooks.py" wait-heavy && <your command>`
   (in the background if it may wait long). Never write your own `pgrep -f`/`ps | grep` wait loop: it matches its
   own shell and waits forever.
 - **Log** each real step: `- <date time> <name>: <event>` in `log.md` (and your status file, if the project

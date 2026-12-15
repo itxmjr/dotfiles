@@ -28,7 +28,9 @@ No config yet: run `mjr-skills` to set the project up first.
 
 Hooks (installed per project by `mjr-skills`) read the board: at session start a worker sees its row, brief,
 inbox and the lead's name, and the lead sees its restart checklist and every worker's status line; an edit to
-another worker's claimed file is blocked; a second heavy job is blocked (`wait-heavy` queues behind it).
+another worker's claimed file is blocked; a heavy job (build, e2e) runs alone at once, or next to others only while
+the machine has room (fewer than `heavy_max_jobs`, load at most `heavy_max_load`, `heavy_min_free_gb` free; config
+defaults 2, the CPU count, 6 GB); otherwise it is blocked and `wait-heavy` queues it.
 
 ## Staying reachable (do this first, at every start, resume and compaction)
 

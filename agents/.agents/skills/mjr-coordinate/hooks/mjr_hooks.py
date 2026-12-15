@@ -5,13 +5,16 @@
                  lead: a checklist for after a start, resume or compaction, and every worker's status line.
                  (SessionStart)
   claims         block Edit/Write on a file another worker has claimed (PreToolUse)
-  heavy          block a heavy job (preflight, DB tests) while another one runs (PreToolUse on Bash)
-  wait-heavy     run by hand, not as a hook: wait until no heavy job runs, then exit 0
+  heavy          block a heavy job (build, e2e, preflight) unless the machine has room for it (PreToolUse on Bash):
+                 alone it always runs; next to others only while fewer than heavy_max_jobs run, the 1-minute load
+                 is at most heavy_max_load and at least heavy_min_free_gb memory is available
+  wait-heavy     run by hand, not as a hook: wait until a heavy job may start (same rule), then exit 0
                  (`python3 -I .../mjr_hooks.py wait-heavy [max_seconds] && ./scripts/preflight.sh`).
                  It never counts itself or the shell that started it.
 
 Config, first found: <worktree>/.claude/mjr.json, then <worktree>/.mjr/config.json:
   {"board": "<dir with board.md, claims.md, log.md, inbox/, status/>", "heavy": ["preflight.sh", "test-db.sh"],
+   "heavy_max_jobs": 2, "heavy_max_load": <default: CPU count>, "heavy_min_free_gb": 6,
    "lead": "<optional: absolute path of the lead's checkout; default: the main worktree>"}
 No config: every hook does nothing. A hook never fails a tool call because of its own error.
 """
@@ -130,6 +133,69 @@ def heavy_running(cfg, names=None, skip=()):
     return found
 
 
+def _checkout_of(pid):
+    """The git checkout a process runs in (its cwd, walked up to the folder holding `.git`)."""
+    try:
+        d = os.path.realpath(f'/proc/{pid}/cwd')
+    except Exception:
+        return f'pid {pid}'
+    p = d
+    while p and p != '/':
+        if os.path.exists(os.path.join(p, '.git')):
+            return p
+        p = os.path.dirname(p)
+    return d
+
+
+def heavy_jobs(cfg, skip=()):
+    """Heavy jobs now running, one per checkout: {checkout: first matching ps line}. Every heavy kind counts."""
+    jobs = {}
+    for line in heavy_running(cfg, skip=skip):
+        pid = line.split(None, 1)[0]
+        jobs.setdefault(_checkout_of(pid), line)
+    return jobs
+
+
+def machine_state():
+    """(1-minute load, CPU count, available memory in GB)."""
+    try:
+        load = os.getloadavg()[0]
+    except Exception:
+        load = 0.0
+    avail = None
+    try:
+        with open('/proc/meminfo', encoding='utf-8') as f:
+            for line in f:
+                if line.startswith('MemAvailable:'):
+                    avail = int(line.split()[1]) / 1048576
+                    break
+    except Exception:
+        pass
+    return load, os.cpu_count() or 1, avail
+
+
+def may_start_heavy(cfg, jobs):
+    """(allowed, reason). Alone: always. Next to others: only with room on the machine.
+
+    Limits (config, optional): heavy_max_jobs (default 2 at once), heavy_max_load (default: the CPU count,
+    1-minute load average), heavy_min_free_gb (default 6 GB available memory).
+    """
+    if not jobs:
+        return True, 'no heavy job running'
+    load, cpus, avail = machine_state()
+    max_jobs = int(cfg.get('heavy_max_jobs', 2))
+    max_load = float(cfg.get('heavy_max_load', cpus))
+    min_free = float(cfg.get('heavy_min_free_gb', 6))
+    state = f'load {load:.1f} (limit {max_load:g}), free memory ' + (f'{avail:.1f} GB' if avail is not None else '?') + f' (needs {min_free:g} GB)'
+    if len(jobs) >= max_jobs:
+        return False, f'{len(jobs)} heavy job(s) running, the limit is {max_jobs}; {state}'
+    if load > max_load:
+        return False, f'machine busy: {state}'
+    if avail is not None and avail < min_free:
+        return False, f'low memory: {state}'
+    return True, f'room for one more: {state}'
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ''
     data = {}
@@ -151,15 +217,16 @@ def main():
         limit = float(sys.argv[2]) if len(sys.argv) > 2 else 7200
         start, skip, quiet = time.time(), ancestors(), 0
         while True:
-            running = heavy_running(cfg, skip=skip)
-            quiet = 0 if running else quiet + 1
-            if quiet >= 2:  # free on two checks in a row, a few seconds apart (two waiters rarely start together)
-                print('[mjr wait-heavy] no heavy job running; go.')
+            jobs = heavy_jobs(cfg, skip=skip)
+            ok, why = may_start_heavy(cfg, jobs)
+            quiet = quiet + 1 if ok else 0
+            if quiet >= 2:  # allowed on two checks in a row, a few seconds apart (two waiters rarely start together)
+                print(f'[mjr wait-heavy] {why}; go.')
                 return
             if time.time() - start > limit:
-                sys.stderr.write('[mjr wait-heavy] still busy after %ds:\n  %s\n' % (limit, '\n  '.join(running)))
+                sys.stderr.write('[mjr wait-heavy] still waiting after %ds (%s):\n  %s\n' % (limit, why, '\n  '.join(jobs.values())))
                 sys.exit(3)
-            time.sleep(random.uniform(2, 5) if not running else 15)
+            time.sleep(random.uniform(2, 5) if ok else 15)
 
     if mode == 'session-start':
         out = []
@@ -232,10 +299,11 @@ def main():
         wanted = [p for p in cfg.get('heavy', []) if p and p in cmd]
         if not wanted or 'pgrep' in cmd or 'wait-heavy' in cmd:
             return
-        running = heavy_running(cfg, names=wanted)
-        if running:
+        jobs = heavy_jobs(cfg, skip=ancestors())
+        ok, why = may_start_heavy(cfg, jobs)
+        if not ok:
             hook = os.path.abspath(__file__)
-            block(f'[mjr heavy] already running on this machine (one at a time):\n  ' + running[0] +
+            block(f'[mjr heavy] not now: {why}. Running:\n  ' + '\n  '.join(jobs.values()) +
                   f'\nQueue behind it instead of a hand-made wait loop:\n'
                   f'  python3 -I "{hook}" wait-heavy && <your command>')
         return
