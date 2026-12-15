@@ -8,6 +8,10 @@
   heavy          block a heavy job (build, e2e, preflight) unless the machine has room for it (PreToolUse on Bash):
                  alone it always runs; next to others only while fewer than heavy_max_jobs run, the 1-minute load
                  is at most heavy_max_load and at least heavy_min_free_gb memory is available
+  notify         a desktop popup (notify-send) for each new worker line in log.md whose state needs the user:
+                 READY-*, BLOCKED, DONE, PLANNING, UNDELIVERED (PostToolUse). It works while the lead is closed;
+                 each line pops up once, whichever session's hook sees it first. "notify": false turns it off,
+                 a list of states replaces the default.
   wait-heavy     run by hand, not as a hook: wait until a heavy job may start (same rule), then exit 0
                  (`python3 -I .../mjr_hooks.py wait-heavy [max_seconds] && ./scripts/preflight.sh`).
                  It never counts itself or the shell that started it.
@@ -18,6 +22,7 @@ Config, first found: <worktree>/.claude/mjr.json, then <worktree>/.mjr/config.js
    "lead": "<optional: absolute path of the lead's checkout; default: the main worktree>"}
 No config: every hook does nothing. A hook never fails a tool call because of its own error.
 """
+import fcntl
 import fnmatch
 import json
 import os
@@ -196,6 +201,57 @@ def may_start_heavy(cfg, jobs):
     return True, f'room for one more: {state}'
 
 
+NOTIFY_STATES = ['READY-TO-COMMIT', 'READY-TO-PUSH', 'BLOCKED', 'DONE', 'PLANNING', 'UNDELIVERED']
+LOG_LINE = re.compile(r'^-\s.*?\s([\w.-]+):\s+(UNDELIVERED\s+)?([A-Z][A-Z-]+)\b\s*(.*)$')
+
+
+def notify_new_lines(cfg, board):
+    states = cfg.get('notify', NOTIFY_STATES)
+    if states is False or not shutil_which('notify-send'):
+        return
+    log = os.path.join(board, 'log.md')
+    if not os.path.isfile(log):
+        return
+    with open(os.path.join(board, '.notify-offset'), 'a+', encoding='utf-8') as st:
+        fcntl.flock(st, fcntl.LOCK_EX)  # one session reads and advances the offset at a time
+        st.seek(0)
+        raw = st.read().strip()
+        size = os.path.getsize(log)
+        offset = int(raw) if raw.isdigit() else size  # first run: start at the end, never replay history
+        if offset > size:
+            offset = 0  # the log was rewritten or truncated
+        if offset < size:
+            with open(log, 'rb') as f:
+                f.seek(offset)
+                chunk = f.read()
+            end = chunk.rfind(b'\n') + 1  # only whole lines; a half-written one waits for the next call
+            for line in chunk[:end].decode('utf-8', 'replace').splitlines():
+                m = LOG_LINE.match(line.strip())
+                if not m or m.group(1) == 'lead':
+                    continue
+                who, undelivered, state, rest = m.group(1), bool(m.group(2)), m.group(3), m.group(4)
+                if not undelivered and state not in states:
+                    continue
+                if undelivered and 'UNDELIVERED' not in states:
+                    continue
+                title = f'mjr: {who} {state}' + (' (lead offline: open the lead)' if undelivered else '')
+                try:
+                    subprocess.run(['notify-send', '-a', 'mjr', '-u', 'critical' if undelivered or state == 'BLOCKED'
+                                    else 'normal', title, rest[:200]], stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+                except Exception:
+                    pass
+            offset += end
+        st.seek(0)
+        st.truncate()
+        st.write(str(offset))
+
+
+def shutil_which(cmd):
+    import shutil
+    return shutil.which(cmd)
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ''
     data = {}
@@ -272,6 +328,10 @@ def main():
             if lines:
                 out.append('Last log lines:\n' + '\n'.join(lines[-5:]))
         print('\n'.join(out))
+        return
+
+    if mode == 'notify':
+        notify_new_lines(cfg, board)
         return
 
     if mode == 'claims':

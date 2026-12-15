@@ -51,6 +51,9 @@ Then show what you will write, and write it only after a yes:
     - SessionStart → `python3 -I "$HOME/.claude/skills/mjr-coordinate/hooks/mjr_hooks.py" session-start`
     - PreToolUse `Edit|Write|MultiEdit|NotebookEdit` → `… mjr_hooks.py claims`
     - PreToolUse `Bash` → `… mjr_hooks.py heavy`
+    - PostToolUse `Bash|Edit|Write|MultiEdit` → `… mjr_hooks.py notify` (a desktop popup with `notify-send` for
+      each new worker READY/BLOCKED/DONE/PLANNING/UNDELIVERED log line, also while the lead is closed; skip it
+      when the machine has no `notify-send`)
   - test each hook with a sample input before saying it is on.
 
 A project that keeps its private files elsewhere (for example `_x_private/plans`) points `board` there in

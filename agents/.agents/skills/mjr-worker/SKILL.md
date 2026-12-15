@@ -41,7 +41,9 @@ old address is lost. So every report goes, in this order:
    a hook after you meant to make it.
 2. **Write it down.** Overwrite `status/<name>.md` with the report below (first line = the state line), and
    append a log line `- <date time> <name>: <STATE> <one line>` to `log.md`. A lead that was closed reads
-   these when it starts again.
+   these when it starts again, and the board's notify hook shows the user a desktop popup for READY, BLOCKED,
+   DONE, PLANNING and UNDELIVERED lines even while the lead is closed, so keep the state word right after
+   `<name>:`.
 3. **Send it** with `SendMessage` to the name on the first line of `lead.md` (read it again each time). To
    reply to a lead message, use its `from`.
 4. **If the send fails:** `ListAgents`, look for the lead (the name in `lead.md`, or a session in the lead's
