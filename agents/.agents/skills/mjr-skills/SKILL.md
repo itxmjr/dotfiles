@@ -16,6 +16,7 @@ description: Index of MJR's own skills (mjr-*) and a setup wizard for a project.
 | `mjr-coordinate` | you lead several parallel sessions: board, briefs, worktrees, messages, decisions |
 | `mjr-worker` | a session is one of those parallel workers |
 | `mjr-readme` | write or fix a README in the template's style |
+| `mjr-link` | optional, off by default: link separate projects so they share lessons and offers (`/mjr-link join`) |
 
 A project's own skills come first where they overlap (for example a project PR skill over `mjr-pr`).
 
@@ -57,4 +58,10 @@ Then show what you will write, and write it only after a yes:
   - test each hook with a sample input before saying it is on.
 
 A project that keeps its private files elsewhere (for example `_x_private/plans`) points `board` there in
-`.claude/mjr.json` instead of creating `.mjr/`.
+`.claude/mjr.json` instead of creating `.mjr/`. If `.claude/mjr.json` already exists (for example holding only
+an mjr-link `link` key), add the board keys to it instead of creating `.mjr/config.json`: the hooks read the
+first config they find.
+
+**Optional extra, off unless the user says yes:** linking this project with other projects (`mjr-link`).
+Mention it once at the end; if the user wants it, they run `/mjr-link join` in this project. Setup itself
+never links anything.
