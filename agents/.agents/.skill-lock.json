@@ -153,6 +153,124 @@
       "skillFolderHash": "76a98a285cb0434f3d39e1a873823556330e398b",
       "installedAt": "2026-10-29T18:28:21.143Z",
       "updatedAt": "2026-10-29T18:28:21.143Z"
+    },
+    "grill-me": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/mattpocock/skills.git",
+      "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
+      "skillPath": "skills/productivity/grill-me/SKILL.md",
+      "skillFolderHash": "3df14e2d3a89459bf300614be9247e3ce74798f8",
+      "pluginName": "mattpocock-skills",
+      "installedAt": "2026-11-27T19:25:48.312Z",
+      "updatedAt": "2026-11-27T19:25:48.312Z"
+    },
+    "grilling": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/mattpocock/skills.git",
+      "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
+      "skillPath": "skills/productivity/grilling/SKILL.md",
+      "skillFolderHash": "f551b6e0d219fdda0b6abf277f8f915b3127d1e9",
+      "pluginName": "mattpocock-skills",
+      "installedAt": "2026-11-27T19:25:48.315Z",
+      "updatedAt": "2026-11-27T19:25:48.315Z"
+    },
+    "hyperframes": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/hyperframes/SKILL.md",
+      "skillFolderHash": "e2e394af7a71b58fff625de8137c75ff45395bb8",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-27T19:35:21.437Z",
+      "updatedAt": "2026-11-27T19:35:21.437Z"
+    },
+    "hyperframes-cli": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/hyperframes-cli/SKILL.md",
+      "skillFolderHash": "6100aad9f1fc9914e9a6099927b08a14ec32706b",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-27T19:35:21.440Z",
+      "updatedAt": "2026-11-27T19:35:21.440Z"
+    },
+    "hyperframes-registry": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/hyperframes-registry/SKILL.md",
+      "skillFolderHash": "36c5ff182a62d97203b7af84ace031a5b9ea02d6",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-27T19:35:21.443Z",
+      "updatedAt": "2026-11-27T19:35:21.443Z"
+    },
+    "media-use": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/media-use/SKILL.md",
+      "skillFolderHash": "7ae801ff44970fb2ca1d5f94f0f380120ffbeffb",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-27T19:35:21.445Z",
+      "updatedAt": "2026-11-27T19:35:21.445Z"
+    },
+    "reverse-any-video": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/reverse-any-video/SKILL.md",
+      "skillFolderHash": "b422f0ff8cc86b5cc77e5aa86a885a84b65f1a36",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-27T19:35:21.446Z",
+      "updatedAt": "2026-11-27T19:35:21.446Z"
+    },
+    "style-sampling": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/style-sampling/SKILL.md",
+      "skillFolderHash": "b39844c8bb0852558573c17a8cf4ccb368b62a20",
+      "pluginName": "core-skills",
+      "installedAt": "2026-11-27T19:35:21.447Z",
+      "updatedAt": "2026-11-27T19:35:21.447Z"
+    },
+    "figma": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/figma/SKILL.md",
+      "skillFolderHash": "65c549b13d446caaf1c71e97a2d9e54688d5f494",
+      "installedAt": "2026-11-27T19:35:21.448Z",
+      "updatedAt": "2026-11-27T19:35:21.448Z"
+    },
+    "remotion-to-hyperframes": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/remotion-to-hyperframes/SKILL.md",
+      "skillFolderHash": "46c2da706d8ffcb86f58d801319982988d0d2371",
+      "installedAt": "2026-11-27T19:35:21.449Z",
+      "updatedAt": "2026-11-27T19:35:21.449Z"
+    },
+    "slideshow": {
+      "source": "heygen-com/hyperframes",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/heygen-com/hyperframes.git",
+      "commit": "4276039576d4bf7345f57f545723c8125eaed5a7",
+      "skillPath": "skills/slideshow/SKILL.md",
+      "skillFolderHash": "ed9c0b1adc98f77732c649595c18b92456a91e84",
+      "installedAt": "2026-11-27T19:35:21.450Z",
+      "updatedAt": "2026-11-27T19:35:21.450Z"
     }
   },
   "dismissed": {

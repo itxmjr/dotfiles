@@ -1,0 +1,4 @@
+# Vendor values shipped in the public heygen-com/hyperframes skills, not secrets of mine:
+# an OAuth client ID and a PostHog project key (both public by design). Exact lines only.
+agents/.agents/skills/media-use/audio/scripts/lib/heygen.mjs:generic-api-key:300
+agents/.agents/skills/media-use/scripts/lib/telemetry.mjs:generic-api-key:13
