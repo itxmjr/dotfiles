@@ -14,6 +14,7 @@ path=(
   $HOME/.opencode/bin
   $HOME/.openfang/bin
   $HOME/go/bin
+  $HOME/.cargo/bin
   $ANDROID_HOME/cmdline-tools/latest/bin
   $ANDROID_HOME/platform-tools
   $path
@@ -252,3 +253,8 @@ tf() {
 export DISABLE_TELEMETRY=1
 export DISABLE_ERROR_REPORTING=1
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export DO_NOT_TRACK=1   # standard opt-out (hyperframes and many other dev tools)
+
+# Vercel: one CLI login per account
+alias vme='vercel --global-config ~/.vercel-personal'
+alias vwork='vercel --global-config ~/.vercel-inferacode'
