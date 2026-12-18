@@ -75,8 +75,11 @@ No long prose; the proposal file holds the detail. Numbers come from commands yo
 
 ## Finish
 
-When your PR is up (the user pushed it) or your item is done: report `[<name>] DONE …` the usual way
-(status file, log line, message) and stop. The lead releases your claims and updates the board.
+When your PR is up (the user pushed it) or your item is done: first remove what only you made outside your
+worktree (scratch copies and mutation worktrees in `/tmp`, a gate worktree you added: `git worktree remove`, after
+checking nothing in them is needed), then report `[<name>] DONE …` the usual way (status file, log line, message)
+and stop. Leave your own worktree and branch: the lead removes them after the merge, and releases your claims.
+A file the user hands you (results, notes) goes into the private folder, never the repo root.
 
 While you wait for a yes, you are idle, not done: the status file says what you wait for. If nothing comes and
 the user asks you directly, show them your status file.

@@ -13,7 +13,7 @@ description: Index of MJR's own skills (mjr-*) and a setup wizard for a project.
 | `mjr-pr` | a branch is ready for a pull request: title, body from the diff, evidence, Not verified, claim check |
 | `mjr-preflight` | before a commit or PR: run the repo's CI steps locally and get an evidence table |
 | `mjr-review` | review a PR or branch adversarially; report only reproduced findings |
-| `mjr-coordinate` | you lead several parallel sessions: board, briefs, worktrees, messages, decisions |
+| `mjr-coordinate` | you lead several parallel sessions: board, briefs, worktrees, messages, decisions, and the cleanup after each merge |
 | `mjr-worker` | a session is one of those parallel workers |
 | `mjr-readme` | write or fix a README in the template's style |
 | `mjr-link` | optional, off by default: link separate projects so they share lessons and offers (`/mjr-link join`) |

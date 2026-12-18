@@ -61,7 +61,9 @@ user to open it; send it again once it shows up.
    fetch first.
 2. Check the work is independent: its files are not claimed by another worker, and its inputs are merged or
    committed. If not, say so and propose an order.
-3. `git worktree add -b <branch> <dir> <base sha>`; link the project's `links` folders into it.
+3. `git worktree add -b <branch> <dir> <base sha>`, always a new worktree named for the item (never a merged
+   worker's old one); link the project's `links` folders into it. In zsh, write each `worktree add` out in full
+   (a `for` loop with `set -- $pair` does not split words there).
 4. Write `briefs/<worker>.md`, add the board row and the claims, log it.
 5. Tell the user: "Open a session in `<dir>` and type `/mjr-worker <name>`." Nothing else to paste.
 
@@ -124,7 +126,28 @@ inline. When nothing is needed, say so and name what you are waiting for (no cod
 - A finding outside a worker's scope goes into the log and to the right owner, not into that worker's PR.
 - Review loops end: one adversarial pass and one short re-pass on the fixes; later findings go to "Not
   verified" or the next PR.
-- Update `board.md`, `claims.md` and `log.md` whenever the picture changes; release claims when a PR merges.
+- Update `board.md`, `claims.md` and `log.md` whenever the picture changes; when a PR merges, run Cleanup below.
+
+## Cleanup (the lead's, in one batch, after the user's yes)
+
+Do it whenever a worker's PR merges, and offer it when the user asks for the status. Show the list first (what,
+why, the rollback), then act on one yes. The project's own rules win (who merges, a destructive-command hook).
+
+1. **Board:** release the worker's claims; move its row to a "Finished" line (its PRs with their merge SHAs);
+   add the project's task-log line if it keeps one. A follow-up found in review goes on the board's follow-up list.
+2. **Branches and worktrees of merged work:** check each is clean (`git -C <wt> status -s` prints nothing) and its
+   PR is merged (`gh pr view <n> --json state`). Write `<branch> <full sha>` into a deleted-branches file on the
+   board, then `git worktree remove <wt>` (also the worker's gate and scratch worktrees) and `git branch -D
+   <branch>` (a squash merge needs `-D`). A dirty worktree or an unmerged branch is never forced: ask.
+3. **Next work gets a new worktree** from the fresh base, named for the item; a merged branch's worktree is
+   removed, not reused. A detached worktree that is only checked out (a worker's next item starts elsewhere) is
+   also removed.
+4. **Main checkout:** after the user fetched, fast-forward only (`git merge --ff-only`) and only when clean.
+5. **Files the user drops in the repo root** (results, handover notes): move them into the private folder, into a
+   folder named for the work; never commit them.
+6. **Now and then, listed with sizes first:** private-folder bulk that the base already holds (old run outputs,
+   copies of merged docs), scratch folders in `/tmp`, Docker volumes and build cache. Never Docker images, never
+   anything the user did not see in the list.
 
 ## Hard rules
 
