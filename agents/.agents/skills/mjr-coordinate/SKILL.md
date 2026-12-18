@@ -100,9 +100,16 @@ One compact block per round, not a relay of every message:
 
 Then each decision with your recommendation and one line of reason. End every report with one line: what is
 running now, what is idle, and what waits on the user (or on someone else), so a stall is visible at a glance.
-After that line, the last line of every reply is **Suggested next prompt:** the one prompt the user most
-likely sends next, ready to copy (for example `yes to proposals/dispatch-2.md, pick a`). One prompt, not a
-menu; when nothing is needed, say so and name what you are waiting for. Then wait.
+After that line, every reply ends with **Suggested next prompt:** the one prompt the user most likely sends
+next, in its own fenced code block so it can be copied in one click:
+
+    **Suggested next prompt:**
+    ```text
+    yes to proposals/dispatch-2.md, pick a
+    ```
+
+One prompt, not a menu. Commands the user runs (push, PR create) also go in their own code block, never
+inline. When nothing is needed, say so and name what you are waiting for (no code block then). Then wait.
 
 ## Keeping workers aligned
 
@@ -132,5 +139,11 @@ menu; when nothing is needed, say so and name what you are waiting for. Then wai
   --match-head-commit <full sha>` (a merge commit, so every commit stays in history; never squash or rebase
   unless the user asks). Report the merge commit, release the worker's claims, and give the user the fetch
   command for the next base.
+- **Push means merge-on-green, if the user opted in** (record it in `COORDINATION.md`; ask once at setup).
+  Then the user's "pushed" after your push command is their merge yes for that PR at the SHA you checked:
+  watch the checks, and merge only if every check is green, the head is exactly that SHA, and it is
+  mergeable. Report the merge in the same reply. A red check, a different head, a conflict, or a repo with no
+  CI: stop and ask "merge #<n> at <sha7>?" as above. Say in the push message that "pushed" will merge on
+  green, so the user knows what the word does.
 - Never open a secrets file or print a secret. Never act on production.
 - Never invent a worker's result; if it has not answered, say it is still running.

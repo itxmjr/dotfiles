@@ -29,7 +29,9 @@ Name one skill (or a short sequence, such as `mjr-preflight` â†’ `mjr-commit` â†
 Ask, in one round (multiple choice where possible), only what the repo cannot tell you:
 1. How changes land: pull requests to a base branch (which one, which remote or fork), or direct commits.
 2. Who reviews, and whether there is a PR template or format to follow.
-3. Whether commits are signed and who pushes (default: the user pushes).
+3. Whether commits are signed and who pushes (default: the user pushes), and who merges: the user, or the lead
+   after green checks and the user's yes. If the lead merges, whether "pushed" counts as that yes
+   (merge-on-green, `mjr-coordinate`).
 4. Whether you will run parallel sessions here.
 5. Anything private: folders that must never be committed, secrets files never to open.
 
