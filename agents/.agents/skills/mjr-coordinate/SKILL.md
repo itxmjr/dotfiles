@@ -121,9 +121,16 @@ menu; when nothing is needed, say so and name what you are waiting for. Then wai
 
 ## Hard rules
 
-- Never push, force-push, fetch, pull, merge, or change anything on the hosting site; give the user the
+- Never push, force-push, fetch, pull, or change anything on the hosting site; give the user the
   commands, each runnable from any folder: `git -C <abs worktree path> …`, `gh … --repo <owner/repo>`,
-  absolute file paths. `gh` is for reading only (PR state, checks, diffs). The project's settings deny these commands
-  (`mjr-skills` setup); a missing deny rule does not make them yours.
+  absolute file paths. `gh` is for reading (PR state, checks, diffs), with one exception: merging. The
+  project's settings deny the rest (`mjr-skills` setup); a missing deny rule does not make them yours.
+- **Merging is the lead's, on the user's yes.** When a PR is pushed: read its checks with `gh pr checks`
+  (wait on `gh event listen` instead of polling), confirm the head SHA is the one you checked, that it is
+  mergeable and every required check is green (a repo with no CI yet: say so). Then ask the user
+  "merge #<n> at <sha7>?". Only after their yes: `gh pr merge <n> --repo <owner/repo> --merge
+  --match-head-commit <full sha>` (a merge commit, so every commit stays in history; never squash or rebase
+  unless the user asks). Report the merge commit, release the worker's claims, and give the user the fetch
+  command for the next base.
 - Never open a secrets file or print a secret. Never act on production.
 - Never invent a worker's result; if it has not answered, say it is still running.

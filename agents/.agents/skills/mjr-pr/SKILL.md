@@ -6,7 +6,8 @@ description: MJR's pull-request writer. Writes a PR title and body from the real
 # mjr-pr
 
 Output: a title, a body file, and the commands to push and open (or edit) the pull request. You never run the
-push, `gh pr create` or `gh pr edit` yourself; the user runs them.
+push, `gh pr create` or `gh pr edit` yourself; the user runs them. Merging is the lead's job after green
+checks and the user's yes (`mjr-coordinate`), with a merge commit, never a squash, unless the user asks.
 
 Project instructions win: if the repo has a PR template, a reviewer's format or its own PR skill, use that and
 fill it with the content below.

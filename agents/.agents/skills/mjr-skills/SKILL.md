@@ -62,8 +62,9 @@ Then show what you will write, and write it only after a yes:
     - `"additionalDirectories": ["<abs path of the board folder>"]`. A worktree reaches the board through a
       link, so without this every worker asks the user before each write to its status file, the log or a
       proposal, even in auto-approve mode. The one entry covers everything inside the board;
-    - `"deny"`: `Bash(git push:*)`, `Bash(git fetch:*)`, `Bash(git pull:*)`, `Bash(gh pr create:*)`,
-      `Bash(gh pr merge:*)` (the remote is the user's; `gh` stays usable for reading), plus
+    - `"deny"`: `Bash(git push:*)`, `Bash(git fetch:*)`, `Bash(git pull:*)`, `Bash(gh pr create:*)`
+      (the remote is the user's; `gh` stays usable for reading, and `gh pr merge` stays open because the
+      lead merges after green checks and the user's yes), plus
       `Read(//<abs path>/**)` and `Edit(//<abs path>/**)` for each folder no session may open. Leave a rule
       out only if the user said that command is allowed here.
     - tell the user these rules also bind the lead, that an open session may need a restart (or
