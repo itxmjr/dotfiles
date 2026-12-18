@@ -70,7 +70,6 @@ repo; reports; the lead's check). Pick per role, record it in `COORDINATION.md`,
 | the most expensive model tier | not used | only on the user's explicit ask |
 
 Keep the window for the work:
-- At most 2 workers building at once (more only when the reviewer is fast); the rest queue on the board.
 - Keep a worker open until its PR is up; every reopen re-reads everything.
 - Start a fresh lead each day: the board, log and memory carry the state; a lead's long context is paid again on
   every turn.
