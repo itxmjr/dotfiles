@@ -55,6 +55,29 @@ longest timeout, re-armed on expiry). With a stable name it adds nothing.
 If a worker's session is gone (not in `ListAgents`), write the message to its inbox (newest on top) and ask the
 user to open it; send it again once it shows up.
 
+## Models and token budget (decide at setup, write it in each brief)
+
+Usage limits are shared by every open session, so cost is per token, not per session: parallel sessions finish
+the same work sooner but spend the window faster, and each one adds its own overhead (reading the brief, board and
+repo; reports; the lead's check). Pick per role, record it in `COORDINATION.md`, and put the worker's line in its brief:
+
+| Role | Default | Switch up when |
+|---|---|---|
+| lead | the strongest everyday model, medium effort | a hard trade-off for the user |
+| worker: plan, code, tests | a mid model (Sonnet), medium effort | a design call with real risk (concurrency, money, migrations): plan on the strong model, build on the mid one |
+| adversarial review | the strong model | never down: it finds what the rest miss |
+| claim audit, safety checklist, mechanical checks | the mid model (set `model:` in the agent file) | never up |
+| the most expensive model tier | not used | only on the user's explicit ask |
+
+Keep the window for the work:
+- At most 2 workers building at once (more only when the reviewer is fast); the rest queue on the board.
+- Keep a worker open until its PR is up; every reopen re-reads everything.
+- Start a fresh lead each day: the board, log and memory carry the state; a lead's long context is paid again on
+  every turn.
+- Check a worker's report by its evidence (SHA, signature, diff stat, saved run, body hygiene); re-read the whole
+  plan only when something looks off.
+- One adversarial pass and one short re-pass; later findings go to "Not verified" or the next PR.
+
 ## Starting a worker (you prepare, the user opens it)
 
 1. Write down the base SHA from the local ref. You do not fetch: if the base may have moved, ask the user to
@@ -64,8 +87,9 @@ user to open it; send it again once it shows up.
 3. `git worktree add -b <branch> <dir> <base sha>`, always a new worktree named for the item (never a merged
    worker's old one); link the project's `links` folders into it. In zsh, write each `worktree add` out in full
    (a `for` loop with `set -- $pair` does not split words there).
-4. Write `briefs/<worker>.md`, add the board row and the claims, log it.
-5. Tell the user: "Open a session in `<dir>` and type `/mjr-worker <name>`." Nothing else to paste.
+4. Write `briefs/<worker>.md` (with its model and effort line), add the board row and the claims, log it.
+5. Tell the user: "Open a session in `<dir>`, set the model the brief names (`/model <name>`), and type
+   `/mjr-worker <name>`." Nothing else to paste.
 
 ## Talking to workers
 

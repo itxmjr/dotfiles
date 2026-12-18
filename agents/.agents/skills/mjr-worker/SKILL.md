@@ -17,6 +17,8 @@ your one item well, stay in your lane, and keep the lead informed in few words.
    compaction or restart, do this again before going on.
 3. Check you are where the brief says: `git branch --show-current`, `git rev-parse --short HEAD`, base SHA.
 4. If anything in the brief is unclear or conflicts with the repo, ask the lead before writing code.
+5. Run on the model and effort the brief names. If the work turns out harder (a design call with real risk), say
+   so in your report and suggest the switch; don't switch on your own. Keep reports short and point to files.
 
 ## While working
 

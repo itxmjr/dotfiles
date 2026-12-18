@@ -32,7 +32,9 @@ Ask, in one round (multiple choice where possible), only what the repo cannot te
 3. Whether commits are signed and who pushes (default: the user pushes), and who merges: the user, or the lead
    after green checks and the user's yes. If the lead merges, whether "pushed" counts as that yes
    (merge-on-green, `mjr-coordinate`).
-4. Whether you will run parallel sessions here.
+4. Whether you will run parallel sessions here, and the models per role (lead, worker, reviewers; default:
+   strong model for the lead and adversarial review, mid model for workers and audit agents, at most 2 workers
+   building at once; see `mjr-coordinate` "Models and token budget"). Set `model:` in project agent files to match.
 5. Anything private: folders that must never be committed, secrets files never to open.
 
 Read the rest yourself: CI config, test commands, existing `.claude/` skills, CLAUDE.md, AGENTS.md.
