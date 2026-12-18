@@ -78,7 +78,10 @@ yourself and list what you checked. Fix what fails, then check the changed lines
 Write the body to a file outside the repo's tracked files (or an ignored private folder). Then give one
 command for the user, push first and the PR command chained after it:
 
-- new PR: `git` `push <remote> <branch> && gh pr create --repo <owner/repo> --base <base> --head <fork-owner>:<branch> --title "<title>" --body-file <file>`
-- update: `git` `push <remote> <branch> && gh pr edit <number> --repo <owner/repo> --body-file <file>`
+- new PR: `git -C <abs path> push <remote> <branch> && gh pr create --repo <owner/repo> --base <base> --head <fork-owner>:<branch> --title "<title>" --body-file <abs path of file>`
+- update: `git -C <abs path> push <remote> <branch> && gh pr edit <number> --repo <owner/repo> --body-file <abs path of file>`
+
+`<abs path>` is the checkout or worktree the branch lives in. Always `-C`, `--repo` and absolute file paths, so
+the user runs the command from any folder without changing directory.
 
 A plain push when the branch is new on the remote; never suggest a force as the default.

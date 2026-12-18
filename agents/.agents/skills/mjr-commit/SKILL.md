@@ -107,8 +107,9 @@ pushed commit unless the user asks and accepts that the next push then needs a f
 ## Pushing and pull requests (commands only)
 
 Give, never run:
-- the push: `git` + `push <remote> <branch>`, with the remote the project uses (check `git remote -v`; it may
-  be a personal fork, not `origin`);
+- the push: `git -C <abs path of the checkout or worktree> push <remote> <branch>`, with the remote the project
+  uses (check `git remote -v`; it may be a personal fork, not `origin`). Always `-C` with the absolute path, so
+  the user can run it from any folder without changing directory first;
 - the pull request: `gh pr create --base <base> --head <owner>:<branch> --title "<title>" --body-file <file>`.
 
 A plain push when the branch is new on the remote. If the remote branch exists and history was rewritten, say

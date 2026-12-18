@@ -57,7 +57,8 @@ user to open it; send it again once it shows up.
 
 ## Starting a worker (you prepare, the user opens it)
 
-1. Fetch the base read-only and write down its SHA.
+1. Write down the base SHA from the local ref. You do not fetch: if the base may have moved, ask the user to
+   fetch first.
 2. Check the work is independent: its files are not claimed by another worker, and its inputs are merged or
    committed. If not, say so and propose an order.
 3. `git worktree add -b <branch> <dir> <base sha>`; link the project's `links` folders into it.
@@ -99,7 +100,9 @@ One compact block per round, not a relay of every message:
 
 Then each decision with your recommendation and one line of reason. End every report with one line: what is
 running now, what is idle, and what waits on the user (or on someone else), so a stall is visible at a glance.
-Then wait.
+After that line, the last line of every reply is **Suggested next prompt:** the one prompt the user most
+likely sends next, ready to copy (for example `yes to proposals/dispatch-2.md, pick a`). One prompt, not a
+menu; when nothing is needed, say so and name what you are waiting for. Then wait.
 
 ## Keeping workers aligned
 
@@ -107,7 +110,8 @@ Then wait.
   <branch>`) and tell each worker exactly which files will conflict, before anyone rebases.
 - Conflicts are not the only break. Names that must be unique or in order (migration versions, numbered test
   ids, sequence files) can clash with no file conflict: when the base moves, list the newest such names on the
-  base and check every open branch against them. Fetch again right before giving the user a push command.
+  base and check every open branch against them. Ask the user to fetch again right before you give them a
+  push command.
 - Rebase onto an explicit SHA you wrote down, never onto a moving ref.
 - One heavy job at a time across all workers; say who gets the next slot.
 - A finding outside a worker's scope goes into the log and to the right owner, not into that worker's PR.
@@ -117,6 +121,9 @@ Then wait.
 
 ## Hard rules
 
-- Never push, force-push, merge, or change anything on the hosting site; give the user the commands.
+- Never push, force-push, fetch, pull, merge, or change anything on the hosting site; give the user the
+  commands, each runnable from any folder: `git -C <abs worktree path> …`, `gh … --repo <owner/repo>`,
+  absolute file paths. `gh` is for reading only (PR state, checks, diffs). The project's settings deny these commands
+  (`mjr-skills` setup); a missing deny rule does not make them yours.
 - Never open a secrets file or print a secret. Never act on production.
 - Never invent a worker's result; if it has not answered, say it is still running.

@@ -44,8 +44,11 @@ Then show what you will write, and write it only after a yes:
   - a board folder, git-ignored: `.mjr/` at the repo root, added to `.git/info/exclude` (never committed),
     with `board.md`, `claims.md`, `log.md`, `lead.md` and the folders `briefs/`, `proposals/`, `inbox/`,
     `status/`;
-  - `.mjr/config.json`: `{"board": ".mjr", "base": "<branch>", "heavy": [<slow scripts>], "links": [".mjr", <private folders>]}`
-    (add `"lead": "<abs path>"` only if the lead does not run in the main checkout);
+  - `.mjr/config.json`: `{"board": ".mjr", "base": "<branch>", "heavy": [<slow scripts>], "links": [".mjr", ".claude", <private folders>]}`
+    (add `"lead": "<abs path>"` only if the lead does not run in the main checkout). `.claude` is linked so
+    every worktree shares the same `settings.local.json`; add `.claude` to `.git/info/exclude` too, unless the
+    project commits files under it. A folder workers must never read (reference code under a clean-room rule,
+    for example) is not linked: it gets a deny rule instead (below);
   - ask the user to name the lead session once (`/rename <project>-lead`) and write that name as the first
     line of `lead.md`: workers send to it, and it survives the lead's restarts;
   - the hooks in the project's `.claude/settings.local.json` (keep any hooks already there, add after them):
@@ -55,6 +58,17 @@ Then show what you will write, and write it only after a yes:
     - PostToolUse `Bash|Edit|Write|MultiEdit` → `… mjr_hooks.py notify` (a desktop popup with `notify-send` for
       each new worker READY/BLOCKED/DONE/PLANNING/UNDELIVERED log line, also while the lead is closed; skip it
       when the machine has no `notify-send`)
+  - permissions in the same `.claude/settings.local.json` (keep any already there, add to them):
+    - `"additionalDirectories": ["<abs path of the board folder>"]`. A worktree reaches the board through a
+      link, so without this every worker asks the user before each write to its status file, the log or a
+      proposal, even in auto-approve mode. The one entry covers everything inside the board;
+    - `"deny"`: `Bash(git push:*)`, `Bash(git fetch:*)`, `Bash(git pull:*)`, `Bash(gh pr create:*)`,
+      `Bash(gh pr merge:*)` (the remote is the user's; `gh` stays usable for reading), plus
+      `Read(//<abs path>/**)` and `Edit(//<abs path>/**)` for each folder no session may open. Leave a rule
+      out only if the user said that command is allowed here.
+    - tell the user these rules also bind the lead, that an open session may need a restart (or
+      `/add-dir <board>`) to pick them up, and that hooks and deny rules are aids, not a sandbox: full-access
+      mode is still not safe because of them;
   - test each hook with a sample input before saying it is on.
 
 A project that keeps its private files elsewhere (for example `_x_private/plans`) points `board` there in
