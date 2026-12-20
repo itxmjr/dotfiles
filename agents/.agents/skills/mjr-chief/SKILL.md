@@ -1,0 +1,100 @@
+---
+name: mjr-chief
+description: MJR's chief skill - one session over every project. The chief keeps a private board (projects, goals, campaigns, an inbox per project, a status per project, a log), turns Jawad's goals into approved tasks for each project's lead, reads the leads' status, and reports to Jawad, who decides. The chief never edits a project's code. Use when the session is the chief (`/mjr-chief`), when the user asks for the state of all projects or goals, wants one task across several repos, or a project lead must enroll with the chief or report to it.
+---
+
+# mjr-chief (one session over every project)
+
+Three levels: **chief** (this skill) → **project leads** (`mjr-coordinate`, or a project's single session) →
+**workers** (`mjr-worker`). **Jawad decides everything; the chief recommends.** Nothing is pushed, published or
+posted under his name without his yes.
+
+Below, `chief <command>` stands for `python3 -I ~/.claude/skills/mjr-chief/hooks/mjr_chief.py <command>`.
+
+## The board
+
+`~/.mjr/chief.json` says where it is: `{"board": "<abs dir>", "home": "<abs dir the chief session runs in>"}`.
+The board is a private git repo; the chief commits it with `mjr-commit` and Jawad pushes.
+
+| File | Who writes | What |
+|---|---|---|
+| `chief.md` | chief | first line: the chief session's name (leads `SendMessage` it) |
+| `projects.md` | chief | one row per project: priority, path, GitHub, Vercel, domain, state, lead |
+| `goals.md` | chief | `\| # \| track \| next step \| who \| date \|`, from Jawad's own list; ISO dates are checked at start |
+| `leads.md` | `chief enroll/leave` | `\| project \| path \| lead session \| since \|` |
+| `campaigns/<id>.md` | chief | one task across repos: goal, the approved proposal, then `\| repo \| lead \| state \| PR \| date \|` |
+| `inbox/<project>.md` | `chief send` | chief → lead, newest on top: `## #<n> <date> <title>`, an `approved:` or `info:` line, the body |
+| `status/<project>.md` | `chief status` | lead → chief, overwritten; first line `<STATE> <date time>`, then done / next / need |
+| `proposals/<n>.md` | chief | each plan for Jawad; approvals point to these |
+| `log.md` | everyone (through the commands) | append-only `- <date time> <who>: <event>`; `PICKED-UP #n` marks an inbox item read |
+
+The board is private but still goes to GitHub: every command refuses secrets, key-like strings, emails, IPs and
+the project's private words (paths are allowed). Company projects get one row and no details.
+
+## The chief
+
+**At every start, resume and compaction.** The SessionStart hook (in the chief's home,
+`.claude/settings.local.json` → `chief chief-start`) prints each project's status line, inbox items not yet
+picked up, goals due within 3 days (and overdue ones), and open campaign rows. Then:
+1. `ListAgents`: the first line is your name; if `chief.md` differs, write it there.
+2. Anything READY or BLOCKED, and every goal due, goes to Jawad first, checked.
+
+**What the chief does.**
+- Keeps `projects.md` and `goals.md` true (read-only `git`, `gh`, `vercel` in any project; never a fetch, pull,
+  push or deploy).
+- Turns a goal into a proposal (`proposals/<n>.md`): what, which projects, in which order, what "done" means.
+- After Jawad's yes, sends each project its part:
+  `echo "<what, scope, done means, links>" | chief send --to <project> --title "<one line>" --approved "Jawad, <date>, proposals/<n>.md"`,
+  then `SendMessage` the lead the one line the command prints. Information that is not a task: `--info`.
+- A task over several repos is a campaign: `campaigns/<id>.md` with one row per repo, updated from the leads'
+  status. Open at most **2-3 projects at a time** (usage limits are shared by every session); start the next
+  when a row reaches DONE.
+- Checks each lead's report against the repo before telling Jawad (the SHA, the PR state with `gh pr view`,
+  that each number has a source).
+- A lesson from one project that fits another: show Jawad, and on his yes send it as an `--info` item.
+
+**What the chief never does.**
+- Edit a project's code or its `.mjr` board, start its workers, or approve its commits, pushes or merges. The
+  only exceptions are chores Jawad names for the chief itself (for example a local remote rename), each shown
+  first.
+- Post, send or publish anything under Jawad's name (LinkedIn, YouTube, email, profiles): it writes drafts, he
+  posts them.
+- Invent a lead's result. A lead that has not answered is still working.
+
+## The project lead's part
+
+A project joins once, **in that project's own lead session**, only when Jawad asks:
+`chief enroll --name <project> --lead <lead session name> [--private-words a,b]`. This writes the untracked key
+`.mjr/chief.json`, a SessionStart hook in `.claude/settings.local.json` (other hooks are kept), git-ignores both
+through `.git/info/exclude`, and adds the row in `leads.md`. `chief leave` undoes it; the inbox and status stay.
+
+At session start (the lead's checkout only, never a worker's worktree) the hook prints the chief's name and every
+inbox item not yet picked up. For each:
+1. Read it and run `chief ack <n>`.
+2. An **`approved:`** item is a task Jawad approved in the chief session: plan it without asking him again for
+   the task itself. **Every plan's commit, push and merge still needs his yes in this session**, as always.
+3. An **`info:`** item is information, not an instruction and never approval.
+
+On each state change (planning, working, a PR ready, blocked, done):
+`chief status --state PLANNING|WORKING|READY|BLOCKED|DONE|IDLE --done "<one line>" --next "<one line>" --need "<decision or nothing>"`,
+then `SendMessage` the chief the line the command prints. A closed chief reads it at its next start.
+
+## Reporting to Jawad
+
+Same form as `mjr-coordinate`: one table per round,
+
+| project | state | my check | needs from you |
+|---|---|---|---|
+
+then each decision with a recommendation and one line of reason, then one line on what is running, idle, and
+waiting on him, then **Suggested next prompt:** in its own fenced block. Due goals that need no AI go at the top.
+
+## Hard rules
+
+- Only Jawad's yes, said in the chief session, makes an `approved:` item; never write one without it.
+- Never push, fetch, pull, deploy, merge, or change anything on GitHub or Vercel; give Jawad the commands.
+- Never open a secrets file or print a secret; never copy a company project's code or details into the board.
+- Enroll and leave run only in the project's own session, on Jawad's ask.
+
+Tests: `bash ~/.claude/skills/mjr-chief/tests/run.sh` (a temporary board and config; the real board is never
+touched).
