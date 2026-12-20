@@ -5,6 +5,11 @@ description: MJR's opt-in link between separate projects (for example a company 
 
 # mjr-link (projects that learn from each other)
 
+**Retired 2026-12-21: replaced by `mjr-chief`.** Do not join new projects. In a project that is still linked,
+the only command to use is `/mjr-link leave` (in that project's own session, on Jawad's ask); then enroll it with
+the chief (`mjr-chief`). Lessons between projects now travel as chief `info:` items. The rest of this file stays
+so the remaining hooks and `leave` still make sense.
+
 Strictly opt-in. A project is linked only after the user runs `/mjr-link join` in it; `mjr-skills` and
 `mjr-coordinate` never link anything. Without a link key the hooks do nothing at all.
 

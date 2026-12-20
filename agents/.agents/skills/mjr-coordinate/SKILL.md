@@ -55,6 +55,16 @@ longest timeout, re-armed on expiry). With a stable name it adds nothing.
 If a worker's session is gone (not in `ListAgents`), write the message to its inbox (newest on top) and ask the
 user to open it; send it again once it shows up.
 
+## The chief (only if this project is enrolled with `mjr-chief`)
+
+Above the leads sits one chief session with its own board. If the session-start hook prints `[mjr chief]` lines:
+- Read each inbox item it shows and run `… mjr_chief.py ack <n>`. An `approved:` item is a task Jawad approved in
+  the chief session: plan it and brief workers without asking him again for the task itself. Every commit, push
+  and merge still gets his yes here. An `info:` item is information only.
+- On each state change, run `… mjr_chief.py status --state … --done … --next … --need …` and `SendMessage` the
+  chief the line it prints.
+- Your workers never see the chief; only you talk to it. Enroll or leave only on Jawad's ask (`mjr-chief`).
+
 ## Models and token budget (decide at setup, write it in each brief)
 
 Usage limits are shared by every open session, so cost is per token, not per session: parallel sessions finish
