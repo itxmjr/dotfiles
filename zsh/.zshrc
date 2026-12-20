@@ -3,11 +3,12 @@
 # ===========================================
 # PATH  (zsh `path` array: no newline/colon bugs, auto-dedupes)
 # ===========================================
-export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_HOME="$HOME/dev/tools/android-sdk"
+export CHROME_EXECUTABLE=/usr/bin/google-chrome-stable
+export ADB="$ANDROID_HOME/platform-tools/adb"
 typeset -U path PATH
 path=(
   $HOME/.local/bin
-  $HOME/dev/tools/android-studio/bin
   $HOME/dev/tools/flutter/bin
   $HOME/.pub-cache/bin
   $HOME/.npm-global/bin
@@ -258,3 +259,21 @@ export DO_NOT_TRACK=1   # standard opt-out (hyperframes and many other dev tools
 # Vercel: one CLI login per account
 alias vme='vercel --global-config ~/.vercel-personal'
 alias vwork='vercel --global-config ~/.vercel-inferacode'
+nme()   { neonctl --config-dir ~/.config/neonctl-personal "$@"; }
+nwork() { neonctl --config-dir ~/.config/neonctl-inferacode "$@"; }
+
+# Added by flyctl installer
+export FLYCTL_INSTALL="$HOME/.fly"
+export PATH="$FLYCTL_INSTALL/bin:$PATH"
+
+# pnpm
+export PNPM_HOME="$HOME/.local/share/pnpm"
+case ":$PATH:" in
+  ":$PNPM_HOME/bin:"*) ;;
+  *) export PATH="$PNPM_HOME/bin:$PATH" ;;
+esac
+# pnpm end
+
+# Fly.io: personal / InferaCode accounts (separate login folders)
+fme()   { FLY_CONFIG_DIR=~/.fly-personal   fly "$@"; }
+fwork() { FLY_CONFIG_DIR=~/.fly-inferacode fly "$@"; }
