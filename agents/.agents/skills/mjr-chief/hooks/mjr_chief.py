@@ -44,7 +44,8 @@ SECRET = re.compile(r'github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AI
                     r'|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
 EMAIL = re.compile(r'[\w.+-]+@[\w-]+\.[\w.-]+')
 IPV4 = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
-BLOB = re.compile(r'(?=[A-Za-z0-9+/=_-]*\d)(?=[A-Za-z0-9+/=_-]*[A-Za-z])[A-Za-z0-9+/=_-]{32,}')
+# No "/" in the class: paths are allowed on the board, and a long path with a digit is not a key.
+BLOB = re.compile(r'(?=[A-Za-z0-9+=_-]*\d)(?=[A-Za-z0-9+=_-]*[A-Za-z])[A-Za-z0-9+=_-]{32,}')
 SECTION = re.compile(r'^## #(\d+) ')
 PICKED = re.compile(r'^- \S+ \S+ ([a-z0-9-]+)-lead: PICKED-UP #(\d+)\b')
 DUE_DAYS = 3
