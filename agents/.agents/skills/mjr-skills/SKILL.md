@@ -17,8 +17,6 @@ description: Index of MJR's own skills (mjr-*) and a setup wizard for a project.
 | `mjr-worker` | a session is one of those parallel workers |
 | `mjr-readme` | write or fix a README in the template's style |
 | `mjr-chief` | one session over every project: goals, campaigns, an inbox and a status per project's lead; a project joins with `chief enroll` in its lead session, on the user's ask |
-| `mjr-link` | retired (replaced by `mjr-chief`); only `/mjr-link leave` is still used |
-
 A project's own skills come first where they overlap (for example a project PR skill over `mjr-pr`).
 
 ## When asked "which skill?"
@@ -79,7 +77,7 @@ Then show what you will write, and write it only after a yes:
 
 A project that keeps its private files elsewhere (for example `_x_private/plans`) points `board` there in
 `.claude/mjr.json` instead of creating `.mjr/`. If `.claude/mjr.json` already exists (for example holding only
-an mjr-link `link` key), add the board keys to it instead of creating `.mjr/config.json`: the hooks read the
+`heavy`), add the board keys to it instead of creating `.mjr/config.json`: the hooks read the
 first config they find.
 
 **Optional extra, off unless the user says yes:** enrolling this project with the chief (`mjr-chief`), so its
