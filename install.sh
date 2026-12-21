@@ -7,11 +7,11 @@
 set -euo pipefail
 
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ALL_PACKAGES=(zsh git ssh nvim kitty fastfetch zed fontconfig gh bin claude agents)
+ALL_PACKAGES=(zsh git ssh nvim kitty fastfetch zed fontconfig gh bin claude agents backup)
 # Packages whose target dirs also hold private or runtime files (keys, tokens,
 # sessions, ~/.local/share). Never fold these into one directory symlink, or
 # those files would be written into the repo working tree.
-NO_FOLD=(ssh gh bin claude)
+NO_FOLD=(ssh gh bin claude backup)
 if (( $# )); then PACKAGES=("$@"); else PACKAGES=("${ALL_PACKAGES[@]}"); fi
 BACKUP="$HOME/.dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
 

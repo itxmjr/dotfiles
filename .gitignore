@@ -23,6 +23,9 @@ openpgp-revocs.d/
 hosts.yml
 .credentials.json
 *.token
+# mjr-backup private settings (restic password, overrides)
+**/.config/mjr-backup/password
+**/.config/mjr-backup/env
 
 # Shell & editor state
 *_history

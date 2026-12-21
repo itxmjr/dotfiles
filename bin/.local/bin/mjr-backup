@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# mjr-backup: encrypted, incremental backups of $HOME with restic.
+#
+# Two places, same data:
+#   ssd    the external SSD (plug it in, run it, unplug it; keep it away from the laptop bag)
+#   cloud  Google Drive through rclone (remote "gdrive"); runs daily from a systemd user timer
+#
+#   mjr-backup init    ssd|cloud           create the restic repository (once per place)
+#   mjr-backup run     ssd|cloud           inventory, back up $HOME, then thin out old snapshots
+#   mjr-backup size                        what a backup would hold, without writing anywhere
+#   mjr-backup list    ssd|cloud           snapshots
+#   mjr-backup check   ssd|cloud           verify the repository (reads 5% of the data)
+#   mjr-backup restore ssd|cloud <dir> [path...]
+#                                          restore the latest snapshot into <dir> (never over $HOME)
+#   mjr-backup inventory                   write the rebuild lists (packages, tools, repos)
+#
+# Private settings (not in git), in ~/.config/mjr-backup/:
+#   password   the restic password, mode 0600. Also keep it in Bitwarden: without it no backup can be read.
+#   env        optional overrides: SSD_REPO=..., CLOUD_REPO=...
+# What is left out: ~/.config/mjr-backup/excludes.txt (from the dotfiles "backup" package).
+set -euo pipefail
+
+CONF="$HOME/.config/mjr-backup"
+STATE="$HOME/.local/state/mjr-backup"
+INV="$STATE/inventory"
+SSD_REPO="/run/media/$USER/mjr-backup/restic"
+CLOUD_REPO="rclone:gdrive:mjr-backup"
+# shellcheck source=/dev/null
+[[ -f "$CONF/env" ]] && . "$CONF/env"
+export RESTIC_PASSWORD_FILE="$CONF/password"
+EXCLUDES="$CONF/excludes.txt"
+
+say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31mxx\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+need() { command -v "$1" >/dev/null || die "$1 is missing: sudo pacman -S --needed $1"; }
+need restic
+
+repo_for() {
+  case "${1:-}" in
+    ssd)   echo "$SSD_REPO" ;;
+    cloud) echo "$CLOUD_REPO" ;;
+    *)     usage 2 ;;
+  esac
+}
+
+# Is the place reachable right now? A missing SSD or no network is not an error for the timer.
+reachable() {
+  case "$1" in
+    ssd)
+      local mnt; mnt="$(dirname "$SSD_REPO")"
+      mountpoint -q "$mnt" || { warn "SSD not mounted at $mnt (plug it in and open it in Dolphin)"; return 1; } ;;
+    cloud)
+      need rclone
+      rclone listremotes | grep -qx 'gdrive:' || die "no rclone remote 'gdrive': rclone config create gdrive drive scope=drive.file"
+      rclone about gdrive: >/dev/null 2>&1 || { warn "Google Drive not reachable (offline?)"; return 1; } ;;
+  esac
+}
+
+need_password() {
+  [[ -s "$RESTIC_PASSWORD_FILE" ]] || die "no password file: $RESTIC_PASSWORD_FILE (run: mjr-backup init ssd|cloud, or restore it from Bitwarden)"
+  [[ "$(stat -c %a "$RESTIC_PASSWORD_FILE")" == 600 ]] || chmod 600 "$RESTIC_PASSWORD_FILE"
+}
+
+inventory() {
+  mkdir -p "$INV"
+  local t; t="$(mktemp -d)"
+  pacman -Qqen > "$t/pacman.txt" 2>/dev/null || true
+  pacman -Qqem > "$t/aur.txt" 2>/dev/null || true
+  if command -v pipx    >/dev/null; then pipx list --short > "$t/pipx.txt" 2>/dev/null || true; fi
+  if command -v uv      >/dev/null; then uv tool list > "$t/uv-tools.txt" 2>/dev/null || true; fi
+  if command -v npm     >/dev/null; then npm ls -g --depth=0 > "$t/npm-global.txt" 2>/dev/null || true; fi
+  if command -v cargo   >/dev/null; then cargo install --list > "$t/cargo.txt" 2>/dev/null || true; fi
+  if command -v flatpak >/dev/null; then flatpak list --app --columns=application > "$t/flatpak.txt" 2>/dev/null || true; fi
+  if [[ -d "$HOME/Applications" ]]; then ls -1 "$HOME/Applications" > "$t/appimages.txt"; fi
+  systemctl --user list-unit-files --state=enabled --no-legend --no-pager 2>/dev/null | awk '{print $1}' > "$t/user-units.txt" || true
+
+  # Every git repo under ~/dev and ~/UCP: where it lives, its remote, its branch, and what is not on the remote.
+  printf 'path\tremote\tbranch\tchanged_files\tunpushed_commits\tstashes\n' > "$t/repos.tsv"
+  local risky=0 g r url br dirty ahead st
+  while IFS= read -r -d '' g; do
+    r="$(dirname "$g")"
+    url="$(git -C "$r" remote get-url origin 2>/dev/null || echo -)"
+    br="$(git -C "$r" branch --show-current 2>/dev/null || true)"
+    dirty="$(git -C "$r" status --porcelain 2>/dev/null | wc -l)"
+    ahead="$(git -C "$r" log --branches --not --remotes --oneline 2>/dev/null | wc -l)"
+    st="$(git -C "$r" stash list 2>/dev/null | wc -l)"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${r#"$HOME"/}" "$url" "${br:--}" "$dirty" "$ahead" "$st" >> "$t/repos.tsv"
+    if (( dirty + ahead + st > 0 )) || [[ "$url" == - ]]; then risky=$((risky + 1)); fi
+  done < <(find "$HOME/dev" "$HOME/UCP" -maxdepth 5 \
+             \( -name node_modules -o -name .venv -o -name venv -o -name target -o -path "$HOME/dev/tools" \) -prune -o \
+             -name .git -print0 2>/dev/null)
+  find "$INV" -mindepth 1 -maxdepth 1 -type f -delete
+  mv "$t"/* "$INV"/; rmdir "$t"
+  date -Iseconds > "$INV/written-at.txt"
+  say "inventory: $INV ($(($(wc -l < "$INV/repos.tsv") - 1)) repos; $risky with work that is only on this laptop)"
+}
+
+cmd="${1:-}"; [[ $# -gt 0 ]] && shift
+case "$cmd" in
+  init)
+    target="${1:-}"; repo="$(repo_for "$target")"
+    mkdir -p "$CONF"; chmod 700 "$CONF"
+    if [[ ! -s "$RESTIC_PASSWORD_FILE" ]]; then
+      ( umask 077; head -c 32 /dev/urandom | base64 > "$RESTIC_PASSWORD_FILE" )
+      warn "new password written to $RESTIC_PASSWORD_FILE"
+      warn "save it in Bitwarden NOW (secure note 'restic mjr-backup'): cat $RESTIC_PASSWORD_FILE"
+    fi
+    reachable "$target" || exit 1
+    if [[ "$target" == ssd ]]; then mkdir -p "$repo"; fi
+    if restic -r "$repo" cat config >/dev/null 2>&1; then say "already a repository: $repo"; exit 0; fi
+    restic -r "$repo" init
+    ;;
+  run)
+    target="${1:-}"; repo="$(repo_for "$target")"
+    need_password
+    [[ -f "$EXCLUDES" ]] || die "missing $EXCLUDES (stow the dotfiles 'backup' package)"
+    reachable "$target" || exit 0
+    mkdir -p "$STATE"
+    exec 9>"$STATE/lock"; flock -n 9 || die "another mjr-backup is running"
+    inventory
+    say "backing up $HOME -> $repo"
+    rc=0
+    restic -r "$repo" backup "$HOME" \
+      --exclude-file "$EXCLUDES" --exclude-caches \
+      --tag mjr-backup --host "$(uname -n)" || rc=$?
+    # 3 = snapshot saved, but some files could not be read (listed above): warn, keep going
+    if (( rc == 3 )); then warn "some files could not be read (see above); the snapshot was saved without them"
+    elif (( rc != 0 )); then die "restic backup failed (exit $rc)"; fi
+    say "thinning old snapshots (7 daily, 5 weekly, 12 monthly)"
+    restic -r "$repo" forget --tag mjr-backup --host "$(uname -n)" \
+      --keep-daily 7 --keep-weekly 5 --keep-monthly 12 --prune
+    date -Iseconds > "$STATE/last-$target.txt"
+    ;;
+  size)
+    [[ -f "$EXCLUDES" ]] || die "missing $EXCLUDES (stow the dotfiles 'backup' package)"
+    tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    head -c 32 /dev/urandom | base64 > "$tmp/pw"
+    RESTIC_PASSWORD_FILE="$tmp/pw" restic -q -r "$tmp/repo" init >/dev/null
+    say "dry run: reading $HOME with the exclude list (nothing is written outside $tmp)"
+    RESTIC_PASSWORD_FILE="$tmp/pw" restic -r "$tmp/repo" backup "$HOME" --dry-run \
+      --exclude-file "$EXCLUDES" --exclude-caches --host "$(uname -n)" | tail -4
+    ;;
+  list)
+    repo="$(repo_for "${1:-}")"; need_password; reachable "$1" || exit 1
+    restic -r "$repo" snapshots
+    ;;
+  check)
+    repo="$(repo_for "${1:-}")"; need_password; reachable "$1" || exit 1
+    restic -r "$repo" check --read-data-subset=5%
+    ;;
+  restore)
+    target="${1:-}"; dest="${2:-}"; repo="$(repo_for "$target")"
+    [[ -n "$dest" ]] || die "usage: mjr-backup restore ssd|cloud <empty dir> [path...]"
+    [[ "$(realpath -m "$dest")" != "$(realpath "$HOME")" ]] || die "restore into an empty folder, not over \$HOME; copy back with rsync after checking"
+    shift 2
+    need_password; reachable "$target" || exit 1
+    mkdir -p "$dest"
+    inc=(); for p in "$@"; do inc+=(--include "$p"); done
+    restic -r "$repo" restore latest --target "$dest" "${inc[@]}"
+    say "restored into $dest$HOME ; check it, then: rsync -a $dest$HOME/ ~/"
+    ;;
+  inventory) inventory ;;
+  -h|--help|help|"") usage ;;
+  *) usage 2 ;;
+esac

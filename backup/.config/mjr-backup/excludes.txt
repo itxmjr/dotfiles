@@ -1,0 +1,51 @@
+# What mjr-backup leaves out of $HOME (restic exclude patterns; $HOME is expanded).
+# Rule: leave out only what reinstalls or rebuilds by itself. Everything else is backed up,
+# including folders that are not in git, unpushed branches, stashes and .env files
+# (the backup is encrypted with the restic password).
+# Also skipped: any folder with a CACHEDIR.TAG file (--exclude-caches).
+
+# Caches and trash
+$HOME/.cache
+$HOME/.local/share/Trash
+$HOME/.npm
+$HOME/.local/share/pnpm
+$HOME/.bun/install/cache
+$HOME/.cargo/registry
+$HOME/.cargo/git
+$HOME/.gradle
+$HOME/.pub-cache
+$HOME/.dartServer
+
+# Tools that reinstall (the inventory lists them: ~/.local/state/mjr-backup/inventory)
+$HOME/dev/tools
+$HOME/.android-sdk
+$HOME/.android/avd
+$HOME/.rustup
+$HOME/.local/share/pipx
+$HOME/.local/share/uv
+$HOME/.local/share/still-to-film/venv
+$HOME/.npm-global/lib
+$HOME/Applications
+$HOME/.local/share/zed/languages
+$HOME/.local/share/zed/node
+$HOME/.local/share/zed/extensions
+$HOME/.local/share/zed/debug_adapters
+$HOME/.config/orca/speech-models
+$HOME/.local/share/waydroid
+
+# Browser: use Chrome sync instead (bookmarks, passwords, extensions)
+$HOME/.config/google-chrome
+
+# Build output and dependency folders, at any depth
+node_modules
+.venv
+venv
+__pycache__
+.next
+.turbo
+.dart_tool
+.gradle
+.pytest_cache
+.mypy_cache
+.ruff_cache
+*.pyc
