@@ -1,0 +1,9 @@
+[Unit]
+Description=mjr-backup: encrypted backup of $HOME to Google Drive (restic + rclone)
+Documentation=file://%h/dev/projects/dotfiles/RECOVERY.md
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/mjr-backup run cloud
+Nice=10
+IOSchedulingClass=idle

@@ -1,0 +1,10 @@
+[Unit]
+Description=mjr-backup: daily cloud backup (catches up after the laptop was off)
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
