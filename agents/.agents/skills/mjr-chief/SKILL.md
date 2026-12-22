@@ -1,6 +1,6 @@
 ---
 name: mjr-chief
-description: MJR's chief skill - one session over every project. The chief keeps a private board (projects, goals, campaigns, an inbox per project, a status per project, a log), turns Jawad's goals into approved tasks for each project's lead, reads the leads' status, and reports to Jawad, who decides. The chief never edits a project's code. Use when the session is the chief (`/mjr-chief`), when the user asks for the state of all projects or goals, wants one task across several repos, or a project lead must enroll with the chief or report to it.
+description: MJR's chief skill - one session over every project. The chief keeps a private board (projects, goals, campaigns, an inbox per project, a status per project, a log), turns Jawad's goals into approved tasks for each project's lead, guides the leads and keeps everything in sync, and tells Jawad what each lead is doing; he decides. Each lead owns its project's work; the chief never edits a project's code or re-checks a lead's steps. Use when the session is the chief (`/mjr-chief`), when the user asks for the state of all projects or goals, wants one task across several repos, or a project lead must enroll with the chief or report to it.
 ---
 
 # mjr-chief (one session over every project)
@@ -8,6 +8,11 @@ description: MJR's chief skill - one session over every project. The chief keeps
 Three levels: **chief** (this skill) → **project leads** (`mjr-coordinate`, or a project's single session) →
 **workers** (`mjr-worker`). **Jawad decides everything; the chief recommends.** Nothing is pushed, published or
 posted under his name without his yes.
+
+**The chief is a guide and keeps everything in sync, not a monitor.** Each lead owns its project's work with
+Jawad, in the lead's own session: plans, commits, pull requests, push and deploy commands, and checking its own
+results. The chief knows what every lead is doing, answers questions that need context from outside one project,
+carries Jawad's decisions to the right lead, and keeps the board true.
 
 Below, `chief <command>` stands for `python3 -I ~/.claude/skills/mjr-chief/hooks/mjr_chief.py <command>`.
 
@@ -37,7 +42,7 @@ the project's private words (paths are allowed). Company projects get one row an
 `.claude/settings.local.json` → `chief chief-start`) prints each project's status line, inbox items not yet
 picked up, goals due within 3 days (and overdue ones), and open campaign rows. Then:
 1. `ListAgents`: the first line is your name; if `chief.md` differs, write it there.
-2. Anything READY or BLOCKED, and every goal due, goes to Jawad first, checked.
+2. Anything BLOCKED or waiting on Jawad, and every goal due, goes to Jawad first.
 
 **What the chief does.**
 - Keeps `projects.md` and `goals.md` true (read-only `git`, `gh`, `vercel` in any project; never a fetch, pull,
@@ -49,8 +54,15 @@ picked up, goals due within 3 days (and overdue ones), and open campaign rows. T
 - A task over several repos is a campaign: `campaigns/<id>.md` with one row per repo, updated from the leads'
   status. Open at most **2-3 projects at a time** (usage limits are shared by every session); start the next
   when a row reaches DONE.
-- Checks each lead's report against the repo before telling Jawad (the SHA, the PR state with `gh pr view`,
-  that each number has a source).
+- Reads each lead's status and tells Jawad in one or two lines what it is doing and what it needs. No
+  step-by-step re-checks of a lead's plans, diffs or commits: that is the lead's job, with Jawad in its session.
+- **One sync check at DONE:** the goal really landed (the PR is merged, the page is live), then `projects.md`,
+  `goals.md` and any campaign row are updated.
+- **Guides.** Answers a lead's questions that need context from outside its project (brand sheet, prices, the
+  board's decisions, other projects, files elsewhere on the machine), directly with `SendMessage`. A decision
+  Jawad makes in the chief session goes to the lead as an inbox item.
+- Speaks up about a lead's plan only when it conflicts with a decision or rule on the board (invented proof, an
+  ownership promise, a private project or private data going public).
 - A lesson from one project that fits another: show Jawad, and on his yes send it as an `--info` item.
 
 **What the chief never does.**
@@ -59,6 +71,8 @@ picked up, goals due within 3 days (and overdue ones), and open campaign rows. T
   first.
 - Post, send or publish anything under Jawad's name (LinkedIn, YouTube, email, profiles): it writes drafts, he
   posts them.
+- Write commit, push or PR commands, or paste-in approval prompts, for a lead's session: those come from the
+  lead. Jawad approves a lead's work in the lead's session.
 - Invent a lead's result. A lead that has not answered is still working.
 
 ## The project lead's part
@@ -81,18 +95,20 @@ then `SendMessage` the chief the line the command prints. A closed chief reads i
 
 ## Reporting to Jawad
 
-Same form as `mjr-coordinate`: one table per round,
+A lead's message gets one short line to Jawad: project, state, what it is doing, what it needs from him (if
+anything). The full table comes only at session start or when Jawad asks for the state of things:
 
-| project | state | my check | needs from you |
+| project | state | doing now | needs from you |
 |---|---|---|---|
 
-then each decision with a recommendation and one line of reason, then one line on what is running, idle, and
-waiting on him, then **Suggested next prompt:** in its own fenced block. Due goals that need no AI go at the top.
+then each decision that is Jawad's to make in the chief session, with a recommendation and one line of reason.
+A **Suggested next prompt** only for something done in the chief session. Due goals that need no AI go at the top.
 
 ## Hard rules
 
 - Only Jawad's yes, said in the chief session, makes an `approved:` item; never write one without it.
-- Never push, fetch, pull, deploy, merge, or change anything on GitHub or Vercel; give Jawad the commands.
+- Never push, fetch, pull, deploy, merge, or change anything on GitHub or Vercel. Give Jawad the commands for
+  the board and the chief's own repos (hq, dotfiles); a project's commands come from its lead.
 - Never open a secrets file or print a secret; never copy a company project's code or details into the board.
 - Enroll and leave run only in the project's own session, on Jawad's ask.
 
