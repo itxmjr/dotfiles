@@ -31,7 +31,9 @@ Ask, in one round (multiple choice where possible), only what the repo cannot te
 3. Whether commits are signed and who pushes (default: the user pushes), and who merges: the user, or the lead
    after green checks and the user's yes. If the lead merges, whether "pushed" counts as that yes
    (merge-on-green, `mjr-coordinate`).
-4. Whether you will run parallel sessions here, and the models per role (lead, worker, reviewers; default:
+4. Whether you will run parallel sessions here, the starting approval mode (`ask`: the user approves every
+   worker plan, the default; `auto`: the lead approves them and logs why; switchable later from the lead's chat,
+   see `mjr-coordinate` "Approval modes"), and the models per role (lead, worker, reviewers; default:
    strong model for the lead and adversarial review, mid model for workers and audit agents; see `mjr-coordinate`
    "Models and token budget"). Set `model:` in project agent files to match.
 5. Anything private: folders that must never be committed, secrets files never to open.

@@ -15,6 +15,10 @@
   wait-heavy     run by hand, not as a hook: wait until a heavy job may start (same rule), then exit 0
                  (`python3 -I .../mjr_hooks.py wait-heavy [max_seconds] && ./scripts/preflight.sh`).
                  It never counts itself or the shell that started it.
+  mode           run by hand in the lead's checkout: `mode` prints the approval mode, `mode ask|auto [who]` sets it
+                 (writes <board>/mode.md and a log line). ask = the user approves plans and decisions (default);
+                 auto = the lead approves them and logs why. Only the lead's checkout may set it, and the claims
+                 hook blocks edits to mode.md from any other checkout.
 
 Config, first found: <worktree>/.claude/mjr.json, then <worktree>/.mjr/config.json:
   {"board": "<dir with board.md, claims.md, log.md, inbox/, status/>", "heavy": ["preflight.sh", "test-db.sh"],
@@ -105,6 +109,24 @@ def first_line(path, limit=300):
     except Exception:
         pass
     return ''
+
+
+MODES = ('ask', 'auto')
+MODE_ALIASES = {'on': 'ask', 'off': 'auto', 'approvals-on': 'ask', 'approvals-off': 'auto'}
+
+
+def approval_mode(board):
+    """The board's approval mode: the first word of mode.md if it is a known mode, else 'ask'."""
+    word = first_line(os.path.join(board, 'mode.md'), 40).split(' ')[0].lower()
+    return word if word in MODES else 'ask'
+
+
+def mode_line(mode, lead_name):
+    if mode == 'auto':
+        return (f'[mjr mode] auto: the lead ("{lead_name or "see lead.md"}") approves plans, decisions and fixes and '
+                'logs why; push, PR create, fetch, merge (only on green after "pushed"), production, secrets, '
+                'deleting unmerged work, new scope and the mode itself stay the user\'s.')
+    return '[mjr mode] ask: the user approves every plan and decision; the lead recommends.'
 
 
 def ancestors():
@@ -255,7 +277,7 @@ def shutil_which(cmd):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ''
     data = {}
-    if mode != 'wait-heavy':
+    if mode not in ('wait-heavy', 'mode'):
         try:
             data = json.load(sys.stdin)
         except Exception:
@@ -283,6 +305,28 @@ def main():
                 sys.stderr.write('[mjr wait-heavy] still waiting after %ds (%s):\n  %s\n' % (limit, why, '\n  '.join(jobs.values())))
                 sys.exit(3)
             time.sleep(random.uniform(2, 5) if ok else 15)
+
+    if mode == 'mode':
+        current = approval_mode(board)
+        if len(sys.argv) < 3:
+            print(f'{current}\n' + mode_line(current, first_line(os.path.join(board, 'lead.md'))))
+            return
+        want = MODE_ALIASES.get(sys.argv[2].lower(), sys.argv[2].lower())
+        if want not in MODES:
+            sys.stderr.write(f'[mjr mode] unknown mode "{sys.argv[2]}"; use one of: {", ".join(MODES)}\n')
+            sys.exit(2)
+        if not is_lead(cfg, root):
+            sys.stderr.write('[mjr mode] only the lead\'s checkout may change the approval mode.\n')
+            sys.exit(2)
+        who = ' '.join(sys.argv[3:]) or 'the user'
+        stamp = time.strftime('%Y-%m-%d %H:%M')
+        with open(os.path.join(board, 'mode.md'), 'w', encoding='utf-8') as f:
+            f.write(f'{want}\n\nSet {stamp} by {who} (was {current}). Change it only with '
+                    f'`mjr_hooks.py mode ask|auto <who>` from the lead\'s checkout, on the user\'s word.\n')
+        with open(os.path.join(board, 'log.md'), 'a', encoding='utf-8') as f:
+            f.write(f'- {stamp} lead: MODE {current} → {want} ({who})\n')
+        print(f'{want} (was {current})\n' + mode_line(want, first_line(os.path.join(board, 'lead.md'))))
+        return
 
     if mode == 'session-start':
         out = []
@@ -321,6 +365,7 @@ def main():
                 out.append('Worker status files:\n' + '\n'.join(lines))
         else:
             out.append('[mjr board] This checkout is not a registered worker and not the lead\'s checkout.')
+        out.append(mode_line(approval_mode(board), lead_name))
         log = os.path.join(board, 'log.md')
         if os.path.isfile(log):
             with open(log, encoding='utf-8') as f:
@@ -341,6 +386,9 @@ def main():
             return
         real = os.path.realpath(path)
         rel = os.path.relpath(real, os.path.realpath(root))
+        if real == os.path.realpath(os.path.join(board, 'mode.md')) and not is_lead(cfg, root):
+            block('[mjr claims] the approval mode (mode.md) is the user\'s; only the lead changes it, on the user\'s '
+                  'word, with `mjr_hooks.py mode`.')
         if rel.startswith('..') or real.startswith(os.path.realpath(board) + os.sep):
             return
         rows = [c for c in table(os.path.join(board, 'claims.md')) if len(c) >= 2 and c[0]]
