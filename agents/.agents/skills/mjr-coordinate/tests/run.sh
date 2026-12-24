@@ -218,87 +218,14 @@ check 'snapshot removed after the check'        '! ls "$(git -C "$T/wt-a" rev-pa
 git -C "$T/wt-a" checkout -q -- src/a/f.ts
 check 'snapshot is not in the work tree'        '[[ -z $(git -C "$T/wt-a" status --porcelain) ]]'
 
-group "heavy"
-bash_cmd "$T/wt-a" "ls -la";           check 'not heavy: allowed'                 '[[ $RC == 0 ]]'
-bash_cmd "$T/wt-a" "pnpm test";        check 'heavy, nothing running: allowed'    '[[ $RC == 0 ]]'
-printf '99001 node /usr/bin/pnpm test\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "pnpm test";        check 'one running, room for one more'     '[[ $RC == 0 ]]'
-printf '99001 node /usr/bin/pnpm test\n99002 bash ./scripts/preflight.sh\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "pnpm test"
-check 'at the job limit: blocked'             '[[ $RC == 2 && $ERR == *"2 heavy job(s) running, the limit is 2"* ]]'
-check 'block lists the running jobs'          '[[ $ERR == *"99001 node /usr/bin/pnpm test"* && $ERR == *"99002 bash ./scripts/preflight.sh"* ]]'
-check 'block gives the wait-heavy command'    '[[ $ERR == *"wait-heavy && <your command>"* ]]'
-bash_cmd "$T/wt-a" "./scripts/preflight.sh"; check 'other heavy entry: blocked'   '[[ $RC == 2 ]]'
-bash_cmd "$T/wt-a" 'pgrep -f "pnpm test"';   check 'pgrep escape: allowed'        '[[ $RC == 0 ]]'
-bash_cmd "$T/wt-a" "python3 -I -B $S wait-heavy && pnpm test"; check 'wait-heavy escape: allowed' '[[ $RC == 0 ]]'
-printf '99001 node /usr/bin/pnpm test\n99003 python3 /x/mjr_hooks.py wait-heavy pnpm test\n99004 pgrep -f pnpm test\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "pnpm test";        check 'hook and pgrep processes not counted' '[[ $RC == 0 ]]'
-printf '99001 node /usr/bin/pnpm test\n' >"$T/ps.txt"
-cfg '{"board": ".mjr", "heavy": ["pnpm test"], "heavy_max_jobs": 5, "heavy_max_load": -1, "heavy_min_free_gb": 0}'
-bash_cmd "$T/wt-a" "pnpm test";        check 'load over the limit: blocked'       '[[ $RC == 2 && $ERR == *"machine busy"* ]]'
-cfg '{"board": ".mjr", "heavy": ["pnpm test"], "heavy_max_jobs": 5, "heavy_max_load": 1000, "heavy_min_free_gb": 1000000}'
-bash_cmd "$T/wt-a" "pnpm test";        check 'low memory: blocked'                '[[ $RC == 2 && $ERR == *"low memory"* ]]'
-cfg '{"board": ".mjr", "heavy": ["pnpm test"]}'
-printf '99001 node /usr/bin/pnpm test\n99002 node /usr/bin/pnpm test\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "pnpm test";        check 'defaults: max 2 jobs'               '[[ $RC == 2 && $ERR == *"the limit is 2"* ]]'
-cfg "$BASECFG"
-
-group "heavy: a command, not a word anywhere"
-# One job running and a limit of 1, so every command the hook takes for heavy is blocked.
-cfg '{"board": ".mjr", "heavy": ["turbo", "pnpm test", "next build", "playwright", "preflight"], "heavy_max_jobs": 1, "heavy_max_load": 1000, "heavy_min_free_gb": 0}'
-printf '99001 node /usr/bin/pnpm test\n' >"$T/ps.txt"
-allowed() { bash_cmd "$T/wt-a" "$1"; check "not heavy: $1" '[[ $RC == 0 ]]'; }
-blocked() { bash_cmd "$T/wt-a" "$1"; check "heavy: $1" '[[ $RC == 2 ]]'; }
-allowed 'echo "pnpm test"'
-allowed 'grep -n turbo log.md'
-allowed 'cat playwright.config.ts'
-allowed 'rg "next build" docs/'
-allowed 'echo "- 2026-12-24 10:00 a: ran mjr-preflight, turbo cache" >>log.md'
-allowed 'git commit -m "fix the turbo cache key"'
-allowed 'ls preflight/ && wc -l turbo.json'
-allowed 'python3 /x/bin/preflight_plan.py --json'
-allowed 'echo hi >turbo'
-blocked 'pnpm test'
-blocked 'cd x && pnpm test'
-blocked 'FOO=1 BAR=2 pnpm test -- --force'
-blocked 'time turbo run build'
-blocked 'nice -n 10 pnpm test'
-blocked 'timeout 600 pnpm test'
-blocked 'env -u X CI=1 turbo run lint'
-blocked "bash -c 'turbo run build'"
-blocked "sh -lc 'cd x && next build'"
-blocked './scripts/preflight.sh'
-blocked '/abs/path/scripts/preflight.sh --all'
-blocked 'pnpm turbo run test'
-blocked 'npx playwright test'
-blocked 'pnpm exec playwright test'
-blocked 'pnpm run test'
-blocked 'pnpm --filter web test'
-blocked 'echo $(pnpm test)'
-blocked 'echo `turbo run build`'
-blocked 'echo hi; next build'
-blocked 'git diff | turbo run lint'
-blocked '(cd x && turbo run build)'
-blocked $'cd x\npnpm test'
-blocked 'echo "unclosed quote && pnpm test'
-group "heavy: running jobs are processes of a heavy command"
-cfg '{"board": ".mjr", "heavy": ["turbo", "playwright", "preflight"], "heavy_max_jobs": 1, "heavy_max_load": 1000, "heavy_min_free_gb": 0}'
-printf '99001 grep --color turbo\n99002 vim playwright.config.ts\n99003 tail -f /x/logs/turbo\n99004 less /x/preflight\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "turbo run build";  check 'grep/vim/tail/less of a heavy word: not jobs' '[[ $RC == 0 ]]'
-printf '99001 node /r/node_modules/.bin/turbo run test\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "turbo run build";  check 'node .bin/turbo: a job'           '[[ $RC == 2 ]]'
-printf '99001 bash ./scripts/preflight.sh\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "turbo run build";  check 'bash preflight.sh: a job'         '[[ $RC == 2 ]]'
-printf '99001 node /usr/bin/pnpm exec playwright test\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "turbo run build";  check 'pnpm exec playwright: a job'      '[[ $RC == 2 ]]'
-: >"$T/ps.txt"; cfg "$BASECFG"
-
-group "wait-heavy"
-: >"$T/ps.txt"
-cli "$T/wt-a" wait-heavy 60;           check 'nothing running: go'                '[[ $RC == 0 && $OUT == *"go."* ]]'
-printf '99001 node /usr/bin/pnpm test\n99002 bash ./scripts/preflight.sh\n' >"$T/ps.txt"
-cli "$T/wt-a" wait-heavy 0;            check 'full, limit reached: exit 3'        '[[ $RC == 3 && $ERR == *"still waiting"* ]]'
-: >"$T/ps.txt"
+group "heavy and wait-heavy forward to mjr-machine (the old settings paths)"
+M_SUITE="$HERE/../../mjr-machine/tests/run.sh"
+if [ -f "$M_SUITE" ]; then
+  OUT="$(MJR_HOOK="$S" MJR_VIA_SHIM=1 bash "$M_SUITE" 2>&1)"; RC=$?; ERR=""
+  check "mjr-machine's suite through this script: $(tail -1 <<<"$OUT")" '[[ $RC == 0 && $(tail -1 <<<"$OUT") == *" 0 failed" ]]'
+else
+  bad 'mjr-machine is not next to mjr-coordinate'
+fi
 
 group "notify"
 : >"$T/notify.log"; rm -f "$B/.notify-offset"
@@ -386,9 +313,6 @@ echo changed >"$T/wt-a/src/b/g.ts"
 run claims-check "$T/wt-a" "{\"cwd\":\"$T/wt-a\",\"session_id\":\"s3\"}"
 check 'bash_warn false: no warning'           '[[ $RC == 0 && -z $ERR ]]'
 git -C "$T/wt-a" checkout -q -- src/b/g.ts
-cfg '{"board": ".mjr", "heavy": ["pnpm test"], "machine": {"max_jobs": 1, "max_load": 1000, "min_free_gb": 0}, "heavy_max_jobs": 5}'
-printf '99001 node /usr/bin/pnpm test\n' >"$T/ps.txt"
-bash_cmd "$T/wt-a" "pnpm test";         check 'machine.* wins over the old keys' '[[ $RC == 2 && $ERR == *"the limit is 1"* ]]'
 cfg '{"board": ".mjr", "heavy": ["pnpm test"], "notify": null}'
 : >"$T/notify.log"; echo "- 2026-12-24 12:00 a: DONE with null notify" >>"$B/log.md"
 run notify "$T/wt-a";                   check 'notify null: the default states' 'grep -q "DONE with null notify" "$T/notify.log"'
