@@ -2,7 +2,8 @@
 """mjr-chief: one chief session over every project's lead. No dependencies besides mjr-coordinate's hooks.
 
 Config ~/.mjr/chief.json (MJR_CHIEF_CONFIG overrides, tests only):
-  {"board": "<abs dir of the chief board>", "home": "<abs dir the chief session runs in>"}
+  {"board": "<abs dir of the chief board>", "home": "<abs dir the chief session runs in>",
+   "user_name": "<how approvals name the user; default: the user>"}
 The board (a private git repo):
   chief.md              first line: the chief session's name
   projects.md, goals.md human tables (goals: | # | track | next step | who | date |)
@@ -97,6 +98,12 @@ def config():
     if not isinstance(cfg, dict) or not cfg.get('board') or not os.path.isdir(cfg['board']):
         return None
     return cfg
+
+
+def user_name():
+    """How approvals and messages name the user: the chief config's "user_name", else "the user"."""
+    name = (config() or {}).get('user_name')
+    return name.strip() if isinstance(name, str) and name.strip() else 'the user'
 
 
 def board(*parts):
@@ -294,9 +301,11 @@ def lead_start(data):
     out = [f'[mjr chief] This project is enrolled as "{me}"; the chief session is "{chief_name()}" '
            f'(SendMessage). Report each state change with: python3 -I "{os.path.realpath(__file__)}" status ...']
     if items:
+        who = user_name()
+        yes = "the user's yes" if who == 'the user' else f"{who}'s yes"
         out.append(f'[mjr chief] {len(items)} inbox item(s) from chief not picked up yet (newest first). An '
-                   '"approved:" item is a task Jawad approved: plan it without asking again; every commit, push '
-                   'and merge still needs his yes in this session. An "info:" item is information only.')
+                   f'"approved:" item is a task {who} approved: plan it without asking again; every commit, push '
+                   f'and merge still needs {yes} in this session. An "info:" item is information only.')
         out += [text for _, text in items]
         out.append(f'After reading each: python3 -I "{os.path.realpath(__file__)}" ack <n>')
     print('\n\n'.join(out))
@@ -415,7 +424,7 @@ def cmd_send(a, root):
         raise Refused('--to: a project name.')
     one_line(a.title, 'title')
     if bool(a.approved) == bool(a.info):
-        raise Refused('give exactly one of --approved "Jawad, <date>, proposals/<n>.md" or --info.')
+        raise Refused(f'give exactly one of --approved "{user_name()}, <date>, proposals/<n>.md" or --info.')
     if a.approved:
         one_line(a.approved, 'approved')
     body = sys.stdin.read().strip()

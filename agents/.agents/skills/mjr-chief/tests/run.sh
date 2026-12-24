@@ -77,24 +77,29 @@ check "log line" 'grep -q "alpha-lead: ENROLLED alpha" "$B/log.md"'
 
 group "2. send"
 check "needs --approved or --info" '! echo body | C "$HOME_DIR" send --to alpha --title t 2>/dev/null'
-check "not both" '! echo body | C "$HOME_DIR" send --to alpha --title t --info --approved "Jawad, x" 2>/dev/null'
+check "not both" '! echo body | C "$HOME_DIR" send --to alpha --title t --info --approved "Sam, x" 2>/dev/null'
 check "empty body refused" '! echo "" | C "$HOME_DIR" send --to alpha --title t --info 2>/dev/null'
 check "email refused" '! echo "write to a@b.co" | C "$HOME_DIR" send --to alpha --title t --info 2>/dev/null'
 check "token refused" '! echo "key gh""p_$(printf %036d 7)" | C "$HOME_DIR" send --to alpha --title t --info 2>/dev/null'
 check "pipe in title refused" '! echo b | C "$HOME_DIR" send --to alpha --title "a|b" --info 2>/dev/null'
-check "long path with digits allowed" 'echo body | C "$HOME_DIR" send --to plain --title t --approved "Jawad, 2026-12-21, proposals/4-engine-and-fyp-scope.md" >/dev/null'
+check "long path with digits allowed" 'echo body | C "$HOME_DIR" send --to plain --title t --approved "Sam, 2026-12-21, proposals/4-engine-and-fyp-scope.md" >/dev/null'
 check "long key-like string refused" '! echo "key $(printf "ab12%.0s" $(seq 9))" | C "$HOME_DIR" send --to alpha --title t --info 2>/dev/null'
-check "paths allowed" 'echo "see /home/x/dev/hq/campaigns/showcase.md" | C "$HOME_DIR" send --to alpha --title "first task" --approved "Jawad, 2026-12-21, proposals/4.md" >/dev/null'
+check "paths allowed" 'echo "see /home/x/dev/hq/campaigns/showcase.md" | C "$HOME_DIR" send --to alpha --title "first task" --approved "Sam, 2026-12-21, proposals/4.md" >/dev/null'
 echo "just so you know" | C "$HOME_DIR" send --to alpha --title "fyi" --info >/dev/null
 check "newest on top, numbered" '[ "$(grep -m1 "^## #" "$B/inbox/alpha.md")" = "## #2 $TODAY fyi" ]'
 check "one header" '[ "$(grep -c "^# Inbox" "$B/inbox/alpha.md")" = 1 ]'
-check "approved line kept" 'grep -q "^approved: Jawad, 2026-12-21, proposals/4.md" "$B/inbox/alpha.md"'
+check "approved line kept" 'grep -q "^approved: Sam, 2026-12-21, proposals/4.md" "$B/inbox/alpha.md"'
 check "tells which lead to message" 'echo x | C "$HOME_DIR" send --to beta --title b1 --info | grep -q "SendMessage to \"beta-lead\""'
 
 group "3. lead-start"
 out=$(hook "$A" lead-start)
 check "shows both alpha items" 'grep -q "## #1" <<<"$out" && grep -q "## #2" <<<"$out"'
-check "says the yes rule" 'grep -q "still needs his yes" <<<"$out"'
+check "says the yes rule (default: the user)" 'grep -q "a task the user approved" <<<"$out" && grep -q "still needs the user'"'"'s yes" <<<"$out"'
+printf '{"board": "%s", "home": "%s", "user_name": "Sam"}\n' "$B" "$HOME_DIR" >"$MJR_CHIEF_CONFIG"
+check "user_name names the user" 'hook "$A" lead-start | grep -q "a task Sam approved.*still needs Sam'"'"'s yes"'
+hint=$(echo b | C "$HOME_DIR" send --to alpha --title t 2>&1)
+check "user_name in the send hint" 'grep -q "approved \"Sam, <date>" <<<"$hint"'
+printf '{"board": "%s", "home": "%s"}\n' "$B" "$HOME_DIR" >"$MJR_CHIEF_CONFIG"
 check "names the chief" 'grep -q "chief session is \"chief\"" <<<"$out"'
 check "beta lead sees its item" 'hook "$BE" lead-start | grep -q "b1"'
 check "beta worker worktree is silent" '[ -z "$(hook "$T/beta-w1" lead-start)" ]'
