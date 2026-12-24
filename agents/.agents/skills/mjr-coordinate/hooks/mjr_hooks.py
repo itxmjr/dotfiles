@@ -98,6 +98,31 @@ def current_worker(board, root):
     return None, None
 
 
+def worker_rows(board):
+    """The board's worker rows above a "## Finished" heading: finished work never counts against max_workers."""
+    rows, path = [], os.path.join(board, 'board.md')
+    if not os.path.isfile(path):
+        return rows
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            s = line.strip()
+            if re.match(r'^#+\s*finished\b', s, re.I):
+                break
+            if not s.startswith('|') or set(s) <= set('|-: '):
+                continue
+            cells = [c.strip().strip('`') for c in s.strip('|').split('|')]
+            if cells and cells[0] and cells[0].lower() not in ('worker', 'path', 'path or glob') and len(cells) >= 2:
+                rows.append(cells)
+    return rows
+
+
+def worker_state(board, name):
+    """The state word of a worker's status file ("[name] STOPPED ..." or "STOPPED ..."), or '' with no file."""
+    line = first_line(os.path.join(board, 'status', f'{name}.md'), 200)
+    line = re.sub(r'^\[[^\]]*\]\s*', '', line)
+    return line.split(' ', 1)[0].upper() if line else ''
+
+
 def worker_roots(cfg, root):
     """Real paths of the worktrees the board registers as workers."""
     b = cfg.get('board')
@@ -492,7 +517,10 @@ def main():
             if lines:
                 out.append('Worker status files:\n' + '\n'.join(lines))
             eff = effective(cfg)
-            out.append(f'Workers on the board: {len(rows)} of max_workers {eff["max_workers"]}; '
+            states = [worker_state(board, c[0]) for c in worker_rows(board)]
+            active = sum(1 for st in states if st not in ('STOPPED', 'DONE'))
+            stopped = sum(1 for st in states if st == 'STOPPED')
+            out.append(f'Workers on the board: {active} active of {eff["max_workers"]} ({stopped} stopped); '
                        f'launcher: {launcher_in_effect(eff)} (`mjr_hooks.py config` shows every setting).')
         else:
             out.append('[mjr board] This checkout is not a registered worker and not the lead\'s checkout.')

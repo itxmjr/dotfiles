@@ -2,9 +2,10 @@
 
 The board config's `launcher` says who opens a worker's session. `auto` (the default) means orca when it is
 installed, else the plain CLI, else manual. `mjr_hooks.py config` prints the launcher in effect, and the lead's
-session start shows it too. Before every launch: count the workers on the board against `max_workers` (default 6),
-and if the count is reached, finish or stop one first, or ask the user. In `auto` mode the lead may launch only
-when `launches` is in `auto_scope`; otherwise each launch is the user's yes.
+session start shows it too. Before every launch: count the active workers against `max_workers` (default 6; the
+session-start line: rows above "## Finished" whose status is not STOPPED or DONE), and if the count is
+reached, finish or stop one first, or ask the user. In `auto` mode the lead may launch only when `launches` is
+in `auto_scope`; otherwise each launch is the user's yes.
 
 ## orca
 

@@ -75,7 +75,8 @@ re-armed on expiry). A worker's session that is gone: write to its inbox (newest
 
 ## Starting a worker
 
-1. Count the board's workers against `max_workers`; at the cap, finish or stop one first, or ask the user.
+1. Count the active workers against `max_workers` (the session-start line: rows above "## Finished" whose
+   status is not STOPPED or DONE); at the cap, finish or stop one first, or ask the user.
 2. Write down the base SHA from the local ref. You do not fetch: if the base may have moved, ask the user to.
 3. Check the work is independent: its files unclaimed by others, its inputs merged or committed. If not, propose
    an order.

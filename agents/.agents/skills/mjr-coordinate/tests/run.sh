@@ -227,8 +227,27 @@ run session-start "$T/wt-a"
 check 'auto line names the scope'             '[[ $OUT == *"approves plans and logs why (auto_scope)"* && $OUT != *"commit_plans"* ]]'
 printf '#!/bin/sh\nexit 0\n' >"$T/bin/orca"; chmod +x "$T/bin/orca"
 run session-start "$M"
-check 'lead sees workers and launcher'        '[[ $OUT == *"Workers on the board: 2 of max_workers 3; launcher: orca"* ]]'
+check 'lead sees workers and launcher'        '[[ $OUT == *"Workers on the board: 2 active of 3 (0 stopped); launcher: orca"* ]]'
 rm -f "$T/bin/orca" "$B/mode.md"
+# max_workers counts open work only: not STOPPED or DONE (either status form), not under "## Finished"
+cp "$B/board.md" "$T/board.saved"; cp "$B/status/a.md" "$T/status-a.saved"
+cat >>"$B/board.md" <<EOF
+| c | $T/wt-c | w-c | abc1234 | done | nothing |
+| d | $T/wt-d | w-d | abc1234 | new | nothing |
+
+## Finished
+| worker | worktree | branch | base | state | waiting on |
+|---|---|---|---|---|---|
+| e | $T/wt-e | w-e | abc1234 | merged | nothing |
+EOF
+printf '[b] STOPPED w-b@abc1234 base abc1234 (for today)\n' >"$B/status/b.md"
+printf 'DONE all merged\n' >"$B/status/c.md"
+run session-start "$M"
+check 'active = not STOPPED, not DONE, not Finished; no status file = active' '[[ $OUT == *"Workers on the board: 2 active of 3 (1 stopped)"* ]]'
+printf 'STOPPED for today (the user); w-a@abc1234\n' >"$B/status/a.md"
+run session-start "$M"
+check 'a bare "STOPPED ..." status line counts as stopped' '[[ $OUT == *"Workers on the board: 1 active of 3 (2 stopped)"* ]]'
+cp "$T/board.saved" "$B/board.md"; cp "$T/status-a.saved" "$B/status/a.md"; rm -f "$B/status/b.md" "$B/status/c.md"
 cfg '{"board": ".mjr", "launcher": "manual"}'
 run session-start "$M";                 check 'explicit launcher wins'     '[[ $OUT == *"launcher: manual"* ]]'
 cfg '{"board": ".mjr", "claims": {"bash_warn": false}}'

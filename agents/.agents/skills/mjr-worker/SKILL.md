@@ -67,7 +67,8 @@ done: <what, with numbers>
 next: <step>
 need: <decision with options a/b and your recommendation, or "nothing">  (detail: proposals/<name>-<n>.md)
 ```
-STATE is one of: PLANNING, CODING, IN-REVIEW, READY-TO-COMMIT, COMMITTED, READY-TO-PUSH, BLOCKED, DONE.
+STATE is one of: PLANNING, CODING, IN-REVIEW, READY-TO-COMMIT, COMMITTED, READY-TO-PUSH, BLOCKED, STOPPED (the
+lead's stop round: stopped for now, resumes later), DONE.
 No long prose; the proposal file holds the detail. Numbers come from commands you ran.
 
 ## Approvals

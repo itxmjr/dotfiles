@@ -3,8 +3,8 @@
 ## Stop all (before a machine restart, the end of the day, or on the user's word)
 
 1. Send each live worker one message: "stop: finish the step you are on, leave the tree clean (commit what has a
-   yes, otherwise leave it uncommitted but intact), write your status file, append a log line, report, then stop."
-   No new step after that.
+   yes, otherwise leave it uncommitted but intact), write your status file with the state STOPPED, append a log
+   line, report, then stop." No new step after that. A STOPPED worker no longer counts against `max_workers`.
 2. Wait for every report. A worker that does not answer: read its chat (`orca agent read <id>` with the orca
    launcher) or ask the user to look.
 3. Check each worktree: `git -C <wt> status -s` and `git -C <wt> log -1 --format='%h %G? %s'`. Write the board's
