@@ -34,28 +34,14 @@ the repo cannot tell you:
 
 1. How changes land: pull requests to a base branch (which one, which remote or fork), or direct commits.
 2. Who reviews, and whether there is a PR template or format to follow.
-3. Whether commits are signed and who pushes (default: the user), and who merges: the user, or the lead after
-   green checks and the user's yes; if the lead, whether "pushed" counts as that yes (`merge_on_push`, default
-   false).
-4. Anything private: folders never committed, secrets files never opened, and `private_words` (client, person
-   and internal names that must never reach a commit, PR body or doc).
-5. Heavy jobs (`mjr-machine`): which commands are slow or memory-hungry (proposed from the repo: builds, e2e,
-   local CI, database scripts), and the limits (`machine.max_jobs` 2, `max_load` the CPU count, `min_free_gb` 6).
-6. Whether you will run parallel sessions here. If yes, also:
-   - the starting approval mode: `ask` (default) or `auto`;
-   - `auto_scope`: which kinds the lead may approve in auto (default `plans`, `commit_plans`, `review_fixes`,
-     `ab_questions`, `claim_loans`, `model_switches`; off by default `launches`, `merged_cleanup`). Push, PR
-     create, fetch, merge without green, secrets, production, deleting unmerged work, new scope and the mode
-     itself are never in it;
-   - `launcher`: `auto` (default: orca when installed, else the plain CLI, still to be tested, else manual),
-     or one of them;
-   - `max_workers` (default 6), `models` per role (`lead`, `plan_risky`, `build`, `review`, `mechanical`;
-     defaults in `mjr-coordinate` references/models.md), `review` passes (1 + 1 re-pass),
-     `signing_reminder` (true), the Bash-change warning `claims.bash_warn` (true; it costs about 80 ms per Bash
-     command), and `user_name` (how approvals name the user; default "the user").
+3. Whether commits are signed, who pushes (default: the user) and who merges: the user, or the lead after green
+   checks and the user's yes.
+4. Anything private: folders never committed, secrets files never opened.
+5. Whether you will run parallel sessions here.
 
-Every answer goes into the config, and the user can change any of it later: in the lead's chat (the lead runs
-`mjr_hooks.py config set …`), or by asking you to run setup again.
+In the same round, ask **the settings round** (its own section below) with every default pre-selected. Every
+answer goes into the config, and the user can change any of it later: in the lead's chat (the lead runs
+`mjr_hooks.py config set …`), or with `/mjr-skills update`, which asks the same settings round again.
 
 Then show what you will write, and write it only after a yes:
 
@@ -103,18 +89,45 @@ A project that keeps its private files elsewhere (for example `_x_private/plans`
 `.claude/mjr.json` instead of creating `.mjr/`. If `.claude/mjr.json` already exists, add the keys to it instead of
 creating `.mjr/config.json`: the hooks read the first config they find.
 
-## Updating a project set up before mjr-claims and mjr-machine (`/mjr-skills update`)
+## The settings round (setup and update ask the same)
 
-Its settings call `mjr-coordinate/hooks/mjr_hooks.py claims` and `… heavy`. That still works: the script forwards
-to the new skills. To move it over, show the diff of `.claude/settings.local.json` and, after a yes:
+One question per item, multiple choice. Setup pre-selects the default; update pre-selects the current value.
+Without parallel sessions, skip items 1–4.
+
+1. The approval mode `mode`: `ask` (default; the user approves every worker plan) or `auto` (the lead approves
+   the kinds in the scope and logs why). Then `auto_scope`, which kinds the lead may approve in auto: default
+   `plans`, `commit_plans`, `review_fixes`, `ab_questions`, `claim_loans`, `model_switches`; off by default
+   `launches`, `merged_cleanup`. Push, PR create, fetch, merge without green, secrets, production, deleting
+   unmerged work, new scope and the mode itself are never in it.
+2. `launcher`: `auto` (default: orca when installed, else the plain CLI, still to be tested, else manual), or one
+   of them; and `max_workers`, the cap on active workers (default 6; stopped and finished ones do not count).
+3. `models` per role (`lead`, `plan_risky`, `build`, `review`, `mechanical`; defaults in `mjr-coordinate`
+   references/models.md), and `review`: adversarial passes and re-passes (default 1 + 1).
+4. `merge_on_push`: when the lead merges, whether the user's "pushed" counts as the merge yes (default false); and
+   `signing_reminder`: the lead asks the user to unlock the signing key before a commit round (default true).
+5. `private_words`: client, person and internal names that must never reach a commit, PR body or doc; and
+   `user_name`: how approvals name the user (default "the user").
+6. Heavy jobs (`mjr-machine`): `heavy`, the commands that are slow or memory-hungry (proposed from the repo:
+   builds, e2e, local CI, database scripts), and the `machine` limits (`max_jobs` 2, `max_load` the CPU count,
+   `min_free_gb` 6).
+7. `claims.bash_warn`: the warning after a Bash command changed someone else's file (default true; it costs about
+   80 ms per Bash command).
+
+## Updating a project (`/mjr-skills update`)
+
+Use it to change the settings of a project that is already set up, and to move a project set up before
+mjr-claims and mjr-machine onto their hooks. Its settings may still call `mjr-coordinate/hooks/mjr_hooks.py claims`
+and `… heavy`; that still works, because the script forwards to the new skills. Show the diff of
+`.claude/settings.local.json` and what will change in the config, and after a yes:
 
 1. replace `mjr_hooks.py claims` with `mjr-claims/hooks/mjr_claims.py claims`, and `mjr_hooks.py heavy` with
    `mjr-machine/hooks/mjr_machine.py heavy`;
 2. add the Bash pair (`mjr_claims.py snapshot` before, `check` after) unless the user wants `claims.bash_warn`
    off;
-3. run `mjr_hooks.py config` and ask only for the settings it shows at their default that the user may want
-   otherwise (`auto_scope`, `launcher`, `max_workers`, `private_words`, `user_name`, `merge_on_push`), then set
-   them with `config set` from the lead's checkout;
+3. ask **the settings round** in full, each question showing its current value (from `mjr_hooks.py config`;
+   the mode from `mjr_hooks.py mode`) pre-selected. Write only what the user changed, from the lead's checkout:
+   `mjr_hooks.py config set <key> <value> <user>` for the config, `mjr_hooks.py mode <ask|auto> <user>` for the
+   mode;
 4. run the three test suites and one sample input per hook, as in setup.
 
 **Optional extra, off unless the user says yes:** enrolling this project with the chief (`mjr-chief`), so its
