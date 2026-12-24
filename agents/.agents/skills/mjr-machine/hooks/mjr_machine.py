@@ -19,6 +19,7 @@ Config, first found: <repo>/.claude/mjr.json, then <repo>/.mjr/config.json:
 No config or no "heavy" list: every mode does nothing. A hook never fails a tool call because of its own error.
 """
 import json
+import math
 import os
 import random
 import re
@@ -57,13 +58,17 @@ def machine_limits(cfg):
     m = cfg.get('machine') if isinstance(cfg.get('machine'), dict) else {}
     out = {}
     for k, d in LIMITS.items():
-        if m.get(k) is not None:
+        if _finite(m.get(k)):
             out[k] = m[k]
-        elif cfg.get(LEGACY[k]) is not None:
+        elif _finite(cfg.get(LEGACY[k])):
             out[k] = cfg[LEGACY[k]]
         else:
-            out[k] = d
+            out[k] = d  # missing, or not a finite number (a NaN must never switch the guard off)
     return out
+
+
+def _finite(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def block(msg):
@@ -85,30 +90,148 @@ def ancestors():
 
 
 # A heavy entry ("pnpm test", "turbo", "preflight") is a command, not a word: it matches only the first words of a
-# simple command (a segment of a shell line), after the prefixes that only start it (VAR=x, env, time, nice, ...)
-# and the package runners that run a tool by name (npx turbo, pnpm exec playwright, pnpm turbo, pnpm run test).
-# So a log line, a grep pattern or a file name that holds the word is not a heavy job.
+# simple command (a segment of a shell line), after the prefixes that only start it (VAR=x, env, time, nice, shell
+# keywords such as `then` or `{`) and the package runners that run a tool by name (npx turbo, pnpm exec playwright,
+# pnpm turbo, pnpm run test). So a log line, a grep pattern, a file name, a commit message or a heredoc body that
+# holds the word is not a heavy job.
 PUNCT = '();<>|&\n'
-WRAPPERS = {'env', 'time', 'nice', 'nohup', 'command', 'exec', 'sudo', 'timeout', 'stdbuf', 'ionice', 'chrt', 'taskset'}
-WRAPPER_ARG_FLAGS = {'-n', '-u', '-g', '-k', '-s', '-c', '-p', '-o', '-e', '-i', '--signal', '--kill-after', '--user'}
+# Each wrapper and the flags of its own that take a value; POSITIONAL: words it takes before the command.
+WRAPPER_FLAGS = {
+    'env': {'-u', '--unset', '-C', '--chdir'},
+    'time': {'-f', '--format', '-o', '--output'},
+    'nice': {'-n', '--adjustment'},
+    'nohup': set(), 'command': set(),
+    'exec': {'-a'},
+    'sudo': {'-u', '--user', '-g', '--group', '-h', '--host', '-p', '--prompt', '-C', '-D', '--chdir', '-r', '-t',
+             '-U', '-T'},
+    'timeout': {'-s', '--signal', '-k', '--kill-after'},
+    'stdbuf': {'-i', '-o', '-e', '--input', '--output', '--error'},
+    'ionice': {'-c', '--class', '-n', '--classdata', '-p', '--pid', '-P', '-u'},
+    'chrt': set(), 'taskset': set(), 'xargs': {'-n', '-L', '-I', '-P', '-s', '-d', '-E', '-a'},
+}
+POSITIONAL = {'timeout': 1, 'chrt': 1, 'taskset': 1}
+KEYWORDS = {'{', '}', '!', 'if', 'then', 'elif', 'else', 'fi', 'do', 'done', 'while', 'until', 'case', 'esac',
+            'select', 'function', 'coproc', '[[', ']]'}
 SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh'}
+SHELL_ARG_FLAGS = {'-o', '+o', '-O', '+O', '--rcfile', '--init-file'}
 INTERPRETERS = re.compile(r'^(node|nodejs|bun|deno|python\d*(\.\d+)?|bash|sh|zsh|dash|ksh)$')
 RUNNERS = {'pnpm', 'npm', 'yarn', 'bun', 'npx', 'bunx', 'pnpx'}
-RUNNER_ARG_FLAGS = {'--filter', '-F', '-C', '--dir', '--prefix', '-w', '--workspace'}
+RUNNER_ARG_FLAGS = {'--filter', '-F', '-C', '--dir', '--prefix', '--workspace'}
 SUBST = re.compile(r'\$\(([^()]*)\)|`([^`]*)`')
+ASSIGN = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
+
+
+def _heredoc_markers(line):
+    """The heredoc markers a line opens, in order: [(delimiter, quoted, strip_tabs)]. Only `<<` outside quotes
+    counts; `<<<` (a here-string) is not a heredoc."""
+    out, i, n, q = [], 0, len(line), None
+    while i < n:
+        ch = line[i]
+        if q:
+            if ch == '\\' and q == '"':
+                i += 2
+                continue
+            if ch == q:
+                q = None
+            i += 1
+            continue
+        if ch == '\\':
+            i += 2
+            continue
+        if ch in '"\'':
+            q = ch
+            i += 1
+            continue
+        if line.startswith('<<', i) and not line.startswith('<<<', i) and (i == 0 or line[i - 1] != '<'):
+            k = i + 2
+            tabs = k < n and line[k] == '-'
+            k += 1 if tabs else 0
+            while k < n and line[k] in ' \t':
+                k += 1
+            word, quoted = '', False
+            while k < n and line[k] not in ' \t;&|<>()':
+                c = line[k]
+                if c in '"\'':
+                    end = line.find(c, k + 1)
+                    end = n if end < 0 else end
+                    word += line[k + 1:end]
+                    quoted, k = True, end + 1
+                    continue
+                if c == '\\':
+                    quoted = True
+                    word += line[k + 1:k + 2]
+                    k += 2
+                    continue
+                word += c
+                k += 1
+            if word:
+                out.append((word, quoted, tabs))
+            i = k
+            continue
+        i += 1
+    return out
+
+
+def _strip_heredocs(text):
+    """The command line with its heredoc bodies taken out: a body is data (a commit message, a PR body), never a
+    command. An unquoted body still runs its $(...) and backticks, so those are kept as commands of their own;
+    a quoted marker ('EOF', "EOF", \\EOF) runs nothing. A heredoc whose end marker never comes is left as it is."""
+    lines = text.split('\n')
+    out, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        i += 1
+        for word, quoted, tabs in _heredoc_markers(line):
+            end = next((k for k in range(i, len(lines))
+                        if (lines[k].lstrip('\t') if tabs else lines[k]) == word), None)
+            if end is None:
+                return text  # no end marker: strip nothing, read every line as written
+            if not quoted:
+                for body in lines[i:end]:
+                    out += [m.group(1) or m.group(2) or '' for m in SUBST.finditer(body)]
+            i = end + 1
+    return '\n'.join(out)
+
+
+def _outside_single_quotes(text):
+    """The text with single-quoted parts removed: `$(...)` or backticks inside single quotes never run."""
+    out, i, n, dq = [], 0, len(text), False
+    while i < n:
+        ch = text[i]
+        if ch == '\\' and i + 1 < n:
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        if ch == '"':
+            dq = not dq
+        elif ch == "'" and not dq:
+            j = text.find("'", i + 1)
+            i = n if j < 0 else j + 1
+            continue
+        out.append(ch)
+        i += 1
+    return ''.join(out)
 
 
 def _words_of(text):
-    """The simple commands of a shell line, each a list of words (quotes removed); None if it cannot be parsed."""
+    """The simple commands of a shell line, each a list of words (quotes removed); None if it cannot be parsed.
+    A word that starts with # starts a comment (to the end of the line); a # inside a word is part of it."""
     try:
         lx = shlex.shlex(text, posix=True, punctuation_chars=PUNCT)
         lx.whitespace = ' \t\r'
         lx.whitespace_split = True
+        lx.commenters = ''
         toks = list(lx)
     except ValueError:
         return None
-    segs, cur, redirect = [], [], False
+    segs, cur, redirect, comment = [], [], False, False
     for t in toks:
+        if comment:
+            if t == '\n' or (t and set(t) <= set(PUNCT) and '\n' in t):
+                comment = False
+            else:
+                continue
         if t and set(t) <= set(PUNCT):
             if set(t) <= set('<>&') and t not in ('&', '&&'):
                 redirect = True  # >, 2>&, <<: the next word is its target, not a command word
@@ -120,6 +243,9 @@ def _words_of(text):
         if redirect:
             redirect = False
             continue
+        if t.startswith('#'):
+            comment = True
+            continue
         if t != '$':  # the "$" of "$(" stands alone; "(" then starts the inner command
             cur.append(t)
     if cur:
@@ -128,19 +254,37 @@ def _words_of(text):
 
 
 def _strip_prefix(w):
-    """A simple command's words without what only starts it: VAR=x, env/time/nice/... and their flags."""
+    """A simple command's words without what only starts it: VAR=x, shell keywords, and wrappers (env, time,
+    nice, sudo, timeout, ...) with their own flags and positional words."""
     i = 0
     while i < len(w):
-        if re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w[i]):
+        if ASSIGN.match(w[i]) or w[i] in KEYWORDS:
             i += 1
             continue
-        if os.path.basename(w[i]) in WRAPPERS:
-            tool = os.path.basename(w[i])
+        tool = os.path.basename(w[i])
+        if tool in WRAPPER_FLAGS:
             i += 1
-            while i < len(w) and (w[i].startswith('-') or re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w[i])):
-                i += 2 if w[i] in WRAPPER_ARG_FLAGS else 1
-            if tool == 'timeout' and i < len(w) and re.match(r'^\d+(\.\d+)?[smhd]?$', w[i]):
-                i += 1  # timeout's duration
+            takes = WRAPPER_FLAGS[tool]
+            while i < len(w) and (w[i].startswith('-') or (tool == 'env' and ASSIGN.match(w[i]))):
+                if w[i] == '--':
+                    i += 1
+                    break
+                if tool == 'env' and (w[i] in ('-S', '--split-string') or w[i].startswith('--split-string=')
+                                      or (w[i].startswith('-S') and len(w[i]) > 2)):
+                    if '=' in w[i] and w[i].startswith('--'):
+                        val, used = w[i].split('=', 1)[1], 1
+                    elif w[i] in ('-S', '--split-string'):
+                        val, used = (w[i + 1] if i + 1 < len(w) else ''), 2
+                    else:
+                        val, used = w[i][2:], 1
+                    try:
+                        extra = shlex.split(val)
+                    except ValueError:
+                        extra = val.split()
+                    w = w[:i] + extra + w[i + used:]  # env -S "pnpm test": the value is the command
+                    break
+                i += 2 if w[i] in takes else 1
+            i += min(POSITIONAL.get(tool, 0), max(len(w) - i - 1, 0))
             continue
         break
     return w[i:]
@@ -148,7 +292,7 @@ def _strip_prefix(w):
 
 def _runner_forms(w):
     """The command as written, plus what a package runner runs: `pnpm run test` -> `pnpm test`, and
-    `npx turbo`, `pnpm exec turbo`, `pnpm turbo` -> `turbo`. Runner flags (--filter x, -r) are dropped."""
+    `npx turbo`, `pnpm exec turbo`, `pnpm turbo` -> `turbo`. Runner flags (--filter x, -r, -w) are dropped."""
     forms = [w]
     if not w or os.path.basename(w[0]) not in RUNNERS:
         return forms
@@ -181,9 +325,28 @@ def _entry_matches(entry, w):
     return w[1:len(entry)] == entry[1:]
 
 
+def _shell_runs(s, depth):
+    """What `bash|sh|zsh ...` runs: the `-c` string (parsed again), or a script with its arguments."""
+    j = 1
+    while j < len(s):
+        a = s[j]
+        if re.match(r'^-[A-Za-z]*c[A-Za-z]*$', a):
+            return (_segments(s[j + 1], depth + 1) or []) if j + 1 < len(s) else []
+        if a in SHELL_ARG_FLAGS:
+            j += 2
+            continue
+        if a.startswith('-') or a.startswith('+'):
+            j += 1
+            continue
+        return [s[j:]]  # a script: bash scripts/preflight.sh runs preflight.sh
+    return []
+
+
 def _segments(cmd, depth=0):
-    """Every simple command a shell line runs, prefixes stripped: its segments, `sh -c '...'` strings and
-    $(...) / backtick substitutions, each searched again (a few levels deep)."""
+    """Every simple command a shell line runs, prefixes stripped: its segments, what `sh -c '...'` or `bash
+    script` runs, and $(...) / backtick substitutions outside single quotes, each searched again (a few levels
+    deep). Heredoc bodies are skipped."""
+    cmd = _strip_heredocs(cmd)
     segs = _words_of(cmd)
     if segs is None:
         return None
@@ -194,13 +357,9 @@ def _segments(cmd, depth=0):
             continue
         out.append(s)
         if depth < 4 and os.path.basename(s[0]) in SHELLS:
-            for j, a in enumerate(s[1:], 1):
-                if re.match(r'^-[A-Za-z]*c[A-Za-z]*$', a) and j + 1 < len(s):
-                    inner = _segments(s[j + 1], depth + 1)
-                    out.extend(inner or [])
-                    break
+            out.extend(_shell_runs(s, depth))
     if depth < 4:
-        for m in SUBST.finditer(cmd):
+        for m in SUBST.finditer(_outside_single_quotes(cmd)):
             out.extend(_segments(m.group(1) or m.group(2) or '', depth + 1) or [])
     return out
 
@@ -332,7 +491,14 @@ def main():
         return
 
     if mode == 'wait-heavy':
-        limit = float(sys.argv[2]) if len(sys.argv) > 2 else 7200
+        try:
+            limit = float(sys.argv[2]) if len(sys.argv) > 2 else 7200
+            if not math.isfinite(limit) or limit < 0:
+                raise ValueError
+        except ValueError:
+            sys.stderr.write(f'[mjr wait-heavy] max_seconds must be a number of seconds, not "{sys.argv[2]}"; '
+                             'nothing was waited for.\n')
+            sys.exit(2)
         start, skip, quiet = time.time(), ancestors(), 0
         while True:
             jobs = heavy_jobs(cfg, skip=skip)

@@ -113,6 +113,51 @@ blocked 'git diff | turbo run lint'
 blocked '(cd x && turbo run build)'
 blocked $'cd x\npnpm test'
 blocked 'echo "unclosed quote && pnpm test'
+group "heavy: review fixes (# in a word, shell forms, wrappers, quoted and heredoc text)"
+blocked 'echo done#1 && turbo run build'
+blocked 'curl -s http://localhost/#top >/dev/null; pnpm test'
+blocked 'bash scripts/preflight.sh'
+blocked 'sh ./scripts/preflight.sh --fast'
+blocked 'bash -e -o pipefail scripts/preflight.sh'
+blocked '{ pnpm test; }'
+blocked 'if true; then pnpm test; fi'
+blocked 'for p in a b; do pnpm test; done'
+blocked 'while false; do :; done; ! pnpm test'
+blocked 'time -p pnpm test'
+blocked 'env -i pnpm test'
+blocked 'env -u HOME CI=1 pnpm test'
+blocked 'sudo -i pnpm test'
+blocked 'sudo -u someone pnpm test'
+blocked 'pnpm -w test'
+blocked 'taskset 0x3 pnpm test'
+blocked 'taskset -c 0,1 pnpm test'
+blocked 'chrt -r 10 turbo run build'
+blocked 'nice -n 5 -- pnpm test'
+blocked 'echo "$(pnpm test)"'
+blocked $'cat <<EOF >notes.txt\nhello\nEOF\npnpm test'
+allowed "git commit -m 'run \`pnpm test\` first'"
+allowed "echo '\$(turbo run build)'"
+allowed $'git commit -m "$(cat <<\'EOF\'\nfix: speed up `pnpm test`\n\nturbo run build is faster\nEOF\n)"'
+allowed $'git commit -F - <<EOF\nturbo cache now shared\npnpm test passes\nEOF'
+allowed $'gh pr create --title x --body-file - <<EOF\n| preflight | pass |\n| pnpm test | 412 passed |\nEOF'
+allowed $'cat <<-EOF\n\tpnpm test\n\tEOF'
+allowed '# pnpm test'
+allowed 'ls   # then pnpm test'
+allowed 'git log --grep "#123 pnpm test"'
+blocked $'echo "<<EOF"\npnpm test\nEOF'
+blocked $'cat <<< hi\npnpm test'
+blocked $'cat <<EOF\npnpm test'
+blocked $'cat <<EOF\n$(pnpm test)\nEOF'
+blocked $'cat <<EOF\nsee `turbo run build`\nEOF'
+blocked $'cat <<EOF >a; cat <<END >b\nx\nEOF\n$(pnpm test)\nEND'
+blocked 'env -S "pnpm test"'
+blocked 'env --split-string="pnpm test --force"'
+blocked 'env -S"pnpm test"'
+allowed $'cat <<\'EOF\'\n$(pnpm test)\nEOF'
+allowed $'cat <<"EOF"\n`turbo run build`\nEOF'
+allowed $'cat <<\\EOF\n$(pnpm test)\nEOF'
+allowed $'cat <<EOF\nplain pnpm test mention\nEOF'
+allowed 'env -S "ls -la"'
 group "heavy: running jobs are processes of a heavy command"
 cfg '{"heavy": ["turbo", "playwright", "preflight"], "heavy_max_jobs": 1, "heavy_max_load": 1000, "heavy_min_free_gb": 0}'
 printf '99001 grep --color turbo\n99002 vim playwright.config.ts\n99003 tail -f /x/logs/turbo\n99004 less /x/preflight\n' >"$T/ps.txt"
@@ -130,6 +175,15 @@ group "wait-heavy"
 cli "$W" wait-heavy 60;           check 'nothing running: go'                '[[ $RC == 0 && $OUT == *"go."* ]]'
 printf '99001 node /usr/bin/pnpm test\n99002 bash ./scripts/preflight.sh\n' >"$T/ps.txt"
 cli "$W" wait-heavy 0;            check 'full, limit reached: exit 3'        '[[ $RC == 3 && $ERR == *"still waiting"* ]]'
+cli "$W" wait-heavy 5m;           check 'bad max_seconds: exit 2, no go'     '[[ $RC == 2 && $ERR == *"max_seconds"* && $OUT != *"go."* ]]'
+OUT="$(cd "$W" && timeout 20 python3 -I -B "$S" wait-heavy nan </dev/null 2>&1)"; RC=$?; ERR="$OUT"
+check 'nan max_seconds: exit 2 (it used to wait forever)' '[[ $RC == 2 ]]'
+cfg '{"heavy": ["pnpm test", "preflight.sh"], "machine": {"max_jobs": NaN, "max_load": 1000, "min_free_gb": 0}}'
+bash_cmd "$W" "pnpm test";        check 'max_jobs NaN: the default 2 holds'  '[[ $RC == 2 && $ERR == *"the limit is 2"* ]]'
+cfg '{"heavy": ["pnpm test", "preflight.sh"], "machine": {"max_jobs": 2, "max_load": Infinity, "min_free_gb": -Infinity}}'
+printf '99001 node /usr/bin/pnpm test\n' >"$T/ps.txt"
+bash_cmd "$W" "pnpm test";        check 'Infinity limits: defaults, no crash' '[[ $RC == 0 || $ERR == *"heavy"* ]]'
+cfg "$BASECFG"
 : >"$T/ps.txt"
 
 group "machine limits"
