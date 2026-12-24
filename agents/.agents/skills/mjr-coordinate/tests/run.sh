@@ -142,6 +142,35 @@ check 'no path: allowed'                      '[[ $RC == 0 ]]'
 run claims "$T/wt-a" "not json"
 check 'bad input never fails the call'        '[[ $RC == 0 ]]'
 
+group "claims: the most specific row wins; patterns are literal but for * and ?"
+cat >>"$B/claims.md" <<'EOF'
+| pkg/ | b | 2026-12-24 |
+| pkg/mine/* | a | 2026-12-24 |
+| lib/ | a | 2026-12-24 |
+| lib/core/*.ts | b | 2026-12-24 |
+| web/app/[orgId]/* | b | 2026-12-24 |
+| web/app/(group)/ | b | 2026-12-24 |
+| set/[ab].ts | b | 2026-12-24 |
+| tie/* | a | 2026-12-24 |
+| tie/* | b | 2026-12-24 |
+| gen/ | locked | 2026-12-24 |
+EOF
+edit "$T/wt-a" "$T/wt-a/pkg/mine/x.ts";   check 'my glob inside their folder: allowed'      '[[ $RC == 0 ]]'
+edit "$T/wt-b" "$T/wt-b/pkg/mine/x.ts";   check 'their glob inside my folder: blocked'      '[[ $RC == 2 && $ERR == *"\"a\""* ]]'
+edit "$T/wt-b" "$T/wt-b/pkg/other.ts";    check 'my folder outside their glob: allowed'     '[[ $RC == 0 ]]'
+edit "$T/wt-a" "$T/wt-a/lib/core/y.ts";   check 'their *.ts glob in my folder: blocked'     '[[ $RC == 2 && $ERR == *"\"b\""* ]]'
+edit "$T/wt-a" "$T/wt-a/lib/core/y.md";   check 'not matched by their glob: mine'           '[[ $RC == 0 ]]'
+edit "$T/wt-b" "$T/wt-b/lib/core/y.ts";   check 'their glob: allowed for them'              '[[ $RC == 0 ]]'
+edit "$T/wt-a" "$T/wt-a/web/app/[orgId]/page.tsx"; check '[orgId] glob matches literally'  '[[ $RC == 2 && $ERR == *"\"b\""* ]]'
+edit "$T/wt-b" "$T/wt-b/web/app/[orgId]/page.tsx"; check '[orgId] glob: owner allowed'     '[[ $RC == 0 ]]'
+edit "$T/wt-a" "$T/wt-a/web/app/(group)/layout.tsx"; check '(group) folder matches'        '[[ $RC == 2 ]]'
+edit "$T/wt-a" "$T/wt-a/set/a.ts";        check '[ab] is not a character class'             '[[ $RC == 0 ]]'
+edit "$T/wt-a" "$T/wt-a/set/[ab].ts";     check '[ab] matches itself'                       '[[ $RC == 2 ]]'
+edit "$T/wt-a" "$T/wt-a/tie/z.ts";        check 'equal rows, two owners: blocked'           '[[ $RC == 2 && $ERR == *"ambiguous"* ]]'
+edit "$T/wt-b" "$T/wt-b/tie/z.ts";        check 'equal rows: blocked for the other too'     '[[ $RC == 2 && $ERR == *"ambiguous"* ]]'
+edit "$T/wt-a" "$T/wt-a/gen/out.ts";      check 'locked: blocked for a worker'              '[[ $RC == 2 && $ERR == *"locked"* ]]'
+edit "$M" "$M/gen/out.ts";                check 'locked: blocked for the lead'              '[[ $RC == 2 && $ERR == *"locked"* ]]'
+
 group "heavy"
 bash_cmd "$T/wt-a" "ls -la";           check 'not heavy: allowed'                 '[[ $RC == 0 ]]'
 bash_cmd "$T/wt-a" "pnpm test";        check 'heavy, nothing running: allowed'    '[[ $RC == 0 ]]'

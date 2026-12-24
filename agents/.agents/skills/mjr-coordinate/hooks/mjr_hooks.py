@@ -29,7 +29,6 @@ Config, first found: <worktree>/.claude/mjr.json, then <worktree>/.mjr/config.js
 No config: every hook does nothing. A hook never fails a tool call because of its own error.
 """
 import fcntl
-import fnmatch
 import json
 import os
 import random
@@ -83,6 +82,44 @@ def current_worker(board, root):
         if len(cells) >= 2 and cells[1] and os.path.realpath(os.path.expanduser(cells[1])) == me:
             return cells[0], cells
     return None, None
+
+
+LOCKED = 'locked'  # a claims row owned by "locked": nobody edits that path, the lead included
+
+
+def _claim_regex(pat):
+    """A claims pattern as a regex: `*` and `?` are wildcards (`*` also crosses `/`, as fnmatch did); everything
+    else is literal, so Next.js paths like app/[orgId]/ or (group)/ match as written."""
+    return re.compile(''.join('.*' if ch == '*' else '.' if ch == '?' else re.escape(ch) for ch in pat) + r'\Z',
+                      re.S)
+
+
+def claim_owners(rows, rel):
+    """The owners of the most specific claims rows that cover rel: one owner normally, several on a tie.
+
+    Specificity: a row naming the file exactly beats everything (that is how the lead lends one file); then the
+    longest literal part before the first wildcard (a folder row `dir/`: its whole length), then the longest
+    pattern. So a worker's specific row inside another worker's folder wins for that worker, and the reverse.
+    """
+    best, owners = None, set()
+    for c in rows:
+        pat, owner = c[0].strip(), c[1].strip()
+        p = pat.rstrip('/')
+        wild = any(ch in pat for ch in '*?')
+        if rel == p:
+            rank = (2, len(p), len(p))
+        elif not wild and rel.startswith(p + '/'):
+            rank = (1, len(p) + 1, len(p) + 1)
+        elif wild and _claim_regex(pat).match(rel):
+            lit = min(pat.index(ch) for ch in '*?' if ch in pat)
+            rank = (1, lit, len(pat))
+        else:
+            continue
+        if best is None or rank > best:
+            best, owners = rank, {owner}
+        elif rank == best:
+            owners.add(owner)
+    return owners
 
 
 def block(msg):
@@ -546,14 +583,19 @@ def main():
         if rel.startswith('..') or real.startswith(os.path.realpath(board) + os.sep):
             return
         rows = [c for c in table(os.path.join(board, 'claims.md')) if len(c) >= 2 and c[0]]
-        # A row naming this exact file wins over folder/glob rows, so the lead can lend one file.
-        exact = [c[1] for c in rows if rel == c[0].rstrip('/')]
-        owners = exact or [c[1] for c in rows
-                           if fnmatch.fnmatch(rel, c[0]) or rel.startswith(c[0].rstrip('/') + '/')]
-        for owner in owners:
-            if owner != name:
-                block(f'[mjr claims] {rel} is claimed by worker "{owner}" ({cfg["board"]}/claims.md). '
-                      f'Do not edit it from here: tell the lead (SendMessage) what you need changed.')
+        owners = claim_owners(rows, rel)
+        if not owners:
+            return
+        if len(owners) > 1:
+            block(f'[mjr claims] {rel} has equally specific claims by {", ".join(sorted(owners))} '
+                  f'({cfg["board"]}/claims.md): ambiguous. Do not edit it; ask the lead to fix the claims.')
+        owner = next(iter(owners))
+        if owner == LOCKED:
+            block(f'[mjr claims] {rel} is locked ({cfg["board"]}/claims.md): nobody edits it. Ask the lead (or the '
+                  f'user) first.')
+        if owner != name:
+            block(f'[mjr claims] {rel} is claimed by worker "{owner}" ({cfg["board"]}/claims.md). '
+                  f'Do not edit it from here: tell the lead (SendMessage) what you need changed.')
         return
 
     if mode == 'heavy':
