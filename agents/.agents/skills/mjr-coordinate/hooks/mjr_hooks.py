@@ -27,10 +27,17 @@
                  auto = the lead approves them and logs why. Only the lead's checkout may set it, and the claims
                  hook blocks edits to mode.md from any other checkout.
 
-Config, first found: <worktree>/.claude/mjr.json, then <worktree>/.mjr/config.json:
+  config         run by hand: `config` prints every setting with its default filled in, the problems found and the
+                 launcher in effect; `config set <key>[.<part>] <json or word> [who]` (the lead's checkout only)
+                 changes one and writes a CONFIG log line. A value that adds a problem is refused, and so is
+                 an auto_scope item that always stays the user's (push, merge_without_green, secrets, mode, ...).
+                 claims.bash_warn false turns claims-snapshot / claims-check off.
+
+Config, first found: <worktree>/.claude/mjr.json, then <worktree>/.mjr/config.json (every key in DEFAULTS below):
   {"board": "<dir with board.md, claims.md, log.md, inbox/, status/>", "heavy": ["preflight.sh", "test-db.sh"],
-   "heavy_max_jobs": 2, "heavy_max_load": <default: CPU count>, "heavy_min_free_gb": 6,
-   "lead": "<optional: absolute path of the lead's checkout; default: the main worktree>"}
+   "machine": {"max_jobs": 2, "max_load": <default: CPU count>, "min_free_gb": 6},
+   "lead": "<optional: absolute path of the lead's checkout; default: the main worktree>", ...}
+  (the old flat keys heavy_max_jobs / heavy_max_load / heavy_min_free_gb are still read; machine.* wins)
 No config: every hook does nothing. A hook never fails a tool call because of its own error.
 """
 import fcntl
@@ -231,12 +238,164 @@ def approval_mode(board):
     return word if word in MODES else 'ask'
 
 
-def mode_line(mode, lead_name):
+def mode_line(mode, lead_name, scope=None):
     if mode == 'auto':
-        return (f'[mjr mode] auto: the lead ("{lead_name or "see lead.md"}") approves plans, decisions and fixes and '
-                'logs why; push, PR create, fetch, merge (only on green after "pushed"), production, secrets, '
-                'deleting unmerged work, new scope and the mode itself stay the user\'s.')
+        what = ', '.join(scope) if scope is not None else 'plans, decisions and fixes'
+        return (f'[mjr mode] auto: the lead ("{lead_name or "see lead.md"}") approves {what or "nothing"} and logs '
+                'why (auto_scope); everything else goes to the user. Push, PR create, fetch, merge without green, '
+                'production, secrets, deleting unmerged work, new scope and the mode itself always stay the user\'s.')
     return '[mjr mode] ask: the user approves every plan and decision; the lead recommends.'
+
+
+# The board config: every key optional. `config` prints the effective values, `config set` (the lead's checkout
+# only) changes one and logs it. The skill texts read most keys; the hooks read board, lead, heavy, machine,
+# notify, claims, auto_scope (printed at session start), max_workers and launcher.
+AUTO_KINDS = ('plans', 'commit_plans', 'review_fixes', 'ab_questions', 'claim_loans', 'model_switches', 'launches',
+              'merged_cleanup')
+NEVER_AUTO = ('push', 'pr_create', 'fetch', 'merge_without_green', 'secrets', 'production', 'delete_unmerged',
+              'new_scope', 'mode')
+LAUNCHERS = ('auto', 'orca', 'claude-cli', 'manual')
+DEFAULTS = {
+    'board': None, 'base': 'main', 'links': [], 'lead': None,
+    'heavy': [], 'machine': {'max_jobs': 2, 'max_load': None, 'min_free_gb': 6},
+    'auto_scope': ['plans', 'commit_plans', 'review_fixes', 'ab_questions', 'claim_loans', 'model_switches'],
+    'launcher': 'auto',
+    'models': {'lead': 'strong/medium', 'plan_risky': 'strong/medium', 'build': 'mid/medium',
+               'review': 'strong/medium', 'mechanical': 'mid/low'},
+    'max_workers': 6, 'merge_on_push': False,
+    'review': {'passes': 1, 're_passes': 1, 'model': 'review'},
+    'private_words': [], 'signing_reminder': True, 'user_name': 'the user',
+    'notify': None,  # None: the default states (NOTIFY_STATES); false: off; a list: those states
+    'preflight': {}, 'claims': {'bash_warn': True},
+}
+LEGACY_KEYS = ('heavy_max_jobs', 'heavy_max_load', 'heavy_min_free_gb')  # still read; machine.* wins
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _str_list(v):
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+def config_problems(cfg):
+    """What is wrong with a config: unknown keys, wrong types, values out of range. [] when it is fine."""
+    out = []
+    for k, v in cfg.items():
+        if k not in DEFAULTS and k not in LEGACY_KEYS:
+            out.append(f'unknown key "{k}"')
+            continue
+        bad = False
+        if k in ('board', 'base', 'lead', 'user_name'):
+            bad = v is not None and not isinstance(v, str)
+        elif k in ('links', 'heavy', 'private_words'):
+            bad = not _str_list(v)
+        elif k in ('merge_on_push', 'signing_reminder'):
+            bad = not isinstance(v, bool)
+        elif k == 'max_workers':
+            bad = not (isinstance(v, int) and not isinstance(v, bool) and v >= 1)
+        elif k == 'launcher':
+            bad = v not in LAUNCHERS
+            if bad:
+                out.append(f'launcher "{v}": use one of {", ".join(LAUNCHERS)}')
+                continue
+        elif k == 'auto_scope':
+            if not _str_list(v):
+                bad = True
+            else:
+                for x in v:
+                    if x in NEVER_AUTO:
+                        out.append(f'auto_scope "{x}": never in auto, it stays the user\'s (ignored)')
+                    elif x not in AUTO_KINDS:
+                        out.append(f'auto_scope "{x}": unknown; use some of {", ".join(AUTO_KINDS)} (ignored)')
+        elif k == 'notify':
+            bad = not (v is None or v is False or _str_list(v))
+        elif k in ('machine', 'models', 'review', 'preflight', 'claims'):
+            if not isinstance(v, dict):
+                bad = True
+            elif k == 'machine':
+                for kk, vv in v.items():
+                    if kk not in DEFAULTS['machine']:
+                        out.append(f'unknown key "machine.{kk}"')
+                    elif not (_is_num(vv) or (kk == 'max_load' and vv is None)) or (_is_num(vv) and vv < 0
+                                                                                    and kk != 'max_load'):
+                        out.append(f'machine.{kk}: {json.dumps(vv)} is not a number')
+            elif k == 'claims':
+                for kk, vv in v.items():
+                    if kk != 'bash_warn':
+                        out.append(f'unknown key "claims.{kk}"')
+                    elif not isinstance(vv, bool):
+                        out.append('claims.bash_warn: true or false')
+        elif k in LEGACY_KEYS:
+            bad = not _is_num(v)
+        if bad:
+            out.append(f'{k}: {json.dumps(v)} is not a valid value')
+    return out
+
+
+def effective(cfg):
+    """The config with every default filled in (one level deep for the grouped keys); auto_scope keeps only the
+    kinds that may be in auto, whatever was written."""
+    eff = {}
+    for k, d in DEFAULTS.items():
+        v = cfg.get(k, d)
+        if isinstance(d, dict) and isinstance(v, dict):
+            v = {**d, **v}
+        eff[k] = v
+    if 'machine' not in cfg or not isinstance(cfg.get('machine'), dict):
+        eff['machine'] = dict(DEFAULTS['machine'])
+    m = eff['machine']
+    for old, new in zip(LEGACY_KEYS, ('max_jobs', 'max_load', 'min_free_gb')):
+        if old in cfg and new not in (cfg.get('machine') or {}):
+            m[new] = cfg[old]
+    scope = eff['auto_scope'] if _str_list(eff['auto_scope']) else DEFAULTS['auto_scope']
+    eff['auto_scope'] = [x for x in scope if x in AUTO_KINDS]
+    return eff
+
+
+def launcher_in_effect(eff):
+    """auto: orca when it is installed, else the plain CLI (to be tested), else manual."""
+    import shutil
+    want = eff.get('launcher') or 'auto'
+    if want != 'auto':
+        return want
+    if shutil.which('orca'):
+        return 'orca'
+    if shutil.which('claude'):
+        return 'claude-cli (to be tested)'
+    return 'manual'
+
+
+def config_set(cfg_file, key, raw):
+    """(new config, old value, new value) for `config set key raw`; raises ValueError with the reason."""
+    with open(cfg_file, encoding='utf-8') as f:
+        cfg = json.load(f)
+    before = set(config_problems(cfg))
+    try:
+        val = json.loads(raw)
+    except ValueError:
+        val = raw  # a bare word: config set launcher orca
+    parts = key.split('.')
+    if parts[0] not in DEFAULTS or len(parts) > 2:
+        raise ValueError(f'unknown key "{key}"')
+    old = effective(cfg)[parts[0]]
+    if len(parts) == 2:
+        if not isinstance(DEFAULTS[parts[0]], dict):
+            raise ValueError(f'"{parts[0]}" has no parts')
+        old = (old or {}).get(parts[1]) if isinstance(old, dict) else None
+        group = cfg.get(parts[0]) if isinstance(cfg.get(parts[0]), dict) else {}
+        cfg[parts[0]] = {**group, parts[1]: val}
+    else:
+        cfg[key] = val
+    if key == 'auto_scope' and _str_list(val):
+        never = [x for x in val if x in NEVER_AUTO]
+        if never:
+            raise ValueError(f'never in auto, it stays the user\'s: {", ".join(never)}')
+    new = [p for p in config_problems(cfg) if p not in before]  # only what this change breaks
+    if new:
+        raise ValueError('; '.join(new))
+    return cfg, old, val
 
 
 def ancestors():
@@ -471,9 +630,10 @@ def may_start_heavy(cfg, jobs):
     if not jobs:
         return True, 'no heavy job running'
     load, cpus, avail = machine_state()
-    max_jobs = int(cfg.get('heavy_max_jobs', 2))
-    max_load = float(cfg.get('heavy_max_load', cpus))
-    min_free = float(cfg.get('heavy_min_free_gb', 6))
+    m = effective(cfg)['machine']  # machine.max_jobs / max_load / min_free_gb; the old heavy_max_* keys still work
+    max_jobs = int(m['max_jobs'] if m.get('max_jobs') is not None else 2)
+    max_load = float(m['max_load'] if m.get('max_load') is not None else cpus)
+    min_free = float(m['min_free_gb'] if m.get('min_free_gb') is not None else 6)
     state = f'load {load:.1f} (limit {max_load:g}), free memory ' + (f'{avail:.1f} GB' if avail is not None else '?') + f' (needs {min_free:g} GB)'
     if len(jobs) >= max_jobs:
         return False, f'{len(jobs)} heavy job(s) running, the limit is {max_jobs}; {state}'
@@ -489,7 +649,9 @@ LOG_LINE = re.compile(r'^-\s.*?\s([\w.-]+):\s+(UNDELIVERED\s+)?([A-Z][A-Z-]+)\b\
 
 
 def notify_new_lines(cfg, board):
-    states = cfg.get('notify', NOTIFY_STATES)
+    states = cfg.get('notify')
+    if states is None:
+        states = NOTIFY_STATES
     if states is False or not shutil_which('notify-send'):
         return
     log = os.path.join(board, 'log.md')
@@ -538,7 +700,7 @@ def shutil_which(cmd):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ''
     data = {}
-    if mode not in ('wait-heavy', 'mode'):
+    if mode not in ('wait-heavy', 'mode', 'config'):
         try:
             data = json.load(sys.stdin)
         except Exception:
@@ -567,10 +729,41 @@ def main():
                 sys.exit(3)
             time.sleep(random.uniform(2, 5) if ok else 15)
 
+    if mode == 'config':
+        if len(sys.argv) < 3:
+            print(json.dumps(effective(cfg), indent=2))
+            probs = config_problems(cfg)
+            if probs:
+                print('problems in ' + os.path.relpath(cfg_path(root), root) + ':\n  ' + '\n  '.join(probs))
+            print(f'launcher in effect: {launcher_in_effect(effective(cfg))}')
+            return
+        if sys.argv[2] != 'set' or len(sys.argv) < 5:
+            sys.stderr.write('[mjr config] use: config | config set <key> <json value> [who]\n')
+            sys.exit(2)
+        if not is_lead(cfg, root):
+            sys.stderr.write('[mjr config] only the lead\'s checkout may change the board config.\n')
+            sys.exit(2)
+        key, raw, who = sys.argv[3], sys.argv[4], ' '.join(sys.argv[5:]) or 'the user'
+        try:
+            new_cfg, old, val = config_set(cfg_path(root), key, raw)
+        except (ValueError, OSError) as e:
+            sys.stderr.write(f'[mjr config] not changed: {e}\n')
+            sys.exit(2)
+        p = cfg_path(root)
+        with open(p + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(new_cfg, f, indent=2)
+            f.write('\n')
+        os.replace(p + '.tmp', p)
+        stamp = time.strftime('%Y-%m-%d %H:%M')
+        with open(os.path.join(board, 'log.md'), 'a', encoding='utf-8') as f:
+            f.write(f'- {stamp} lead: CONFIG {key} {json.dumps(old)} → {json.dumps(val)} ({who})\n')
+        print(f'{key}: {json.dumps(old)} → {json.dumps(val)}')
+        return
+
     if mode == 'mode':
         current = approval_mode(board)
         if len(sys.argv) < 3:
-            print(f'{current}\n' + mode_line(current, first_line(os.path.join(board, 'lead.md'))))
+            print(f'{current}\n' + mode_line(current, first_line(os.path.join(board, 'lead.md')), effective(cfg)['auto_scope']))
             return
         want = MODE_ALIASES.get(sys.argv[2].lower(), sys.argv[2].lower())
         if want not in MODES:
@@ -586,7 +779,7 @@ def main():
                     f'`mjr_hooks.py mode ask|auto <who>` from the lead\'s checkout, on the user\'s word.\n')
         with open(os.path.join(board, 'log.md'), 'a', encoding='utf-8') as f:
             f.write(f'- {stamp} lead: MODE {current} → {want} ({who})\n')
-        print(f'{want} (was {current})\n' + mode_line(want, first_line(os.path.join(board, 'lead.md'))))
+        print(f'{want} (was {current})\n' + mode_line(want, first_line(os.path.join(board, 'lead.md')), effective(cfg)['auto_scope']))
         return
 
     if mode == 'session-start':
@@ -624,9 +817,12 @@ def main():
                     lines.append(f'  {c[0]}: {first_line(st, 200)}  ({age} min ago)')
             if lines:
                 out.append('Worker status files:\n' + '\n'.join(lines))
+            eff = effective(cfg)
+            out.append(f'Workers on the board: {len(rows)} of max_workers {eff["max_workers"]}; '
+                       f'launcher: {launcher_in_effect(eff)} (`mjr_hooks.py config` shows every setting).')
         else:
             out.append('[mjr board] This checkout is not a registered worker and not the lead\'s checkout.')
-        out.append(mode_line(approval_mode(board), lead_name))
+        out.append(mode_line(approval_mode(board), lead_name, effective(cfg)['auto_scope']))
         log = os.path.join(board, 'log.md')
         if os.path.isfile(log):
             with open(log, encoding='utf-8') as f:
@@ -671,6 +867,9 @@ def main():
             block(f'[mjr claims] {rel} is claimed by worker "{owner}" ({cfg["board"]}/claims.md). '
                   f'Do not edit it from here: tell the lead (SendMessage) what you need changed.')
         return
+
+    if mode in ('claims-snapshot', 'claims-check') and effective(cfg)['claims'].get('bash_warn') is False:
+        return  # claims.bash_warn: false turns the Bash-change warning off (it costs two git calls per command)
 
     if mode == 'claims-snapshot':  # PreToolUse Bash: what git sees before the command runs
         snap = snapshot_file(root, data)

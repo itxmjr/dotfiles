@@ -339,5 +339,60 @@ printf -- "- 2026-12-24 11:00 a: DONE after rewrite\n" >"$B/log.md"
 run notify "$T/wt-a"
 check 'truncated log: read from the start'    'grep -q "DONE after rewrite" "$T/notify.log"'
 
+group "config"
+cfg '{"board": ".mjr", "heavy": ["pnpm test"]}'
+cli "$M" config
+check 'defaults filled in'                    '[[ $RC == 0 && $OUT == *"\"max_workers\": 6"* && $OUT == *"\"launcher\": \"auto\""* && $OUT == *"\"bash_warn\": true"* ]]'
+check 'default auto_scope: 6 kinds, not launches' '[[ $OUT == *"\"model_switches\""* && $OUT != *"\"launches\""* && $OUT != *"\"merged_cleanup\""* ]]'
+check 'no problems: none listed'              '[[ $OUT != *"problems in"* ]]'
+check 'launcher in effect is printed'         '[[ $OUT == *"launcher in effect: "* ]]'
+cfg '{"board": ".mjr", "colour": 1, "auto_scope": ["plans", "push", "teleport"], "launcher": "tmux"}'
+cli "$M" config
+check 'unknown key listed'                    '[[ $OUT == *"unknown key \"colour\""* ]]'
+scope_of() { python3 -c 'import json,sys; t=sys.stdin.read(); print(json.loads(t[:t.index("\n}")+2])["auto_scope"])' <<<"$OUT"; }
+check 'never-auto item listed and dropped'    '[[ $OUT == *"auto_scope \"push\": never in auto"* && $(scope_of) == "['"'"'plans'"'"']" ]]'
+check 'unknown auto kind listed'              '[[ $OUT == *"auto_scope \"teleport\": unknown"* ]]'
+check 'bad launcher listed'                   '[[ $OUT == *"launcher \"tmux\""* ]]'
+cfg '{"board": ".mjr", "heavy": ["pnpm test"]}'
+cli "$M" config set max_workers 4 Tester
+check 'lead sets a number'                    '[[ $RC == 0 ]] && python3 -c "import json,sys; c=json.load(open(sys.argv[1])); sys.exit(c[\"max_workers\"] != 4 or c[\"heavy\"] != [\"pnpm test\"])" "$B/config.json"'
+check 'CONFIG log line with old and new'      'tail -1 "$B/log.md" | grep -q "lead: CONFIG max_workers 6 → 4 (Tester)"'
+cli "$M" config set launcher manual
+check 'a bare word is a string'               'grep -q "\"launcher\": \"manual\"" "$B/config.json"'
+cli "$M" config set claims.bash_warn false
+check 'a dotted key sets one part'            'python3 -c "import json,sys; sys.exit(json.load(open(sys.argv[1]))[\"claims\"] != {\"bash_warn\": False})" "$B/config.json"'
+cli "$M" config set auto_scope '["plans","merge_without_green"]'
+check 'never-auto item refused'               '[[ $RC == 2 && $ERR == *"merge_without_green"* ]] && ! grep -q merge_without_green "$B/config.json"'
+cli "$M" config set launcher tmux;      check 'bad value refused'          '[[ $RC == 2 && $ERR == *"launcher"* ]]'
+cli "$M" config set max_workers 0;      check 'max_workers 0 refused'      '[[ $RC == 2 ]]'
+cli "$M" config set teleport 1;         check 'unknown key refused'        '[[ $RC == 2 && $ERR == *"unknown key"* ]]'
+cli "$T/wt-a" config set max_workers 9; check 'worker may not set config'  '[[ $RC == 2 && $ERR == *"only the lead"* ]] && grep -q "\"max_workers\": 4" "$B/config.json"'
+cli "$T/wt-a" config;                   check 'worker may read config'     '[[ $RC == 0 && $OUT == *"\"max_workers\": 4"* ]]'
+cfg '{"board": ".mjr", "auto_scope": ["plans"], "max_workers": 3}'
+echo auto >"$B/mode.md"
+run session-start "$T/wt-a"
+check 'auto line names the scope'             '[[ $OUT == *"approves plans and logs why (auto_scope)"* && $OUT != *"commit_plans"* ]]'
+printf '#!/bin/sh\nexit 0\n' >"$T/bin/orca"; chmod +x "$T/bin/orca"
+run session-start "$M"
+check 'lead sees workers and launcher'        '[[ $OUT == *"Workers on the board: 2 of max_workers 3; launcher: orca"* ]]'
+rm -f "$T/bin/orca" "$B/mode.md"
+cfg '{"board": ".mjr", "launcher": "manual"}'
+run session-start "$M";                 check 'explicit launcher wins'     '[[ $OUT == *"launcher: manual"* ]]'
+cfg '{"board": ".mjr", "claims": {"bash_warn": false}}'
+echo one >"$T/wt-a/src/b/g.ts"
+run claims-snapshot "$T/wt-a" "{\"cwd\":\"$T/wt-a\",\"session_id\":\"s3\"}"
+check 'bash_warn false: no snapshot written'  '! ls "$(git -C "$T/wt-a" rev-parse --absolute-git-dir)"/mjr-claims-snapshot-* >/dev/null 2>&1'
+echo changed >"$T/wt-a/src/b/g.ts"
+run claims-check "$T/wt-a" "{\"cwd\":\"$T/wt-a\",\"session_id\":\"s3\"}"
+check 'bash_warn false: no warning'           '[[ $RC == 0 && -z $ERR ]]'
+git -C "$T/wt-a" checkout -q -- src/b/g.ts
+cfg '{"board": ".mjr", "heavy": ["pnpm test"], "machine": {"max_jobs": 1, "max_load": 1000, "min_free_gb": 0}, "heavy_max_jobs": 5}'
+printf '99001 node /usr/bin/pnpm test\n' >"$T/ps.txt"
+bash_cmd "$T/wt-a" "pnpm test";         check 'machine.* wins over the old keys' '[[ $RC == 2 && $ERR == *"the limit is 1"* ]]'
+cfg '{"board": ".mjr", "heavy": ["pnpm test"], "notify": null}'
+: >"$T/notify.log"; echo "- 2026-12-24 12:00 a: DONE with null notify" >>"$B/log.md"
+run notify "$T/wt-a";                   check 'notify null: the default states' 'grep -q "DONE with null notify" "$T/notify.log"'
+: >"$T/ps.txt"; cfg "$BASECFG"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
