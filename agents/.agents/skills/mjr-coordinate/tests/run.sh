@@ -30,12 +30,12 @@ group() { printf '\n%s\n' "$1"; }
 run() {
   local mode="$1" dir="$2" json="${3-}"
   [ -n "$json" ] || json="{\"cwd\":\"$dir\"}"
-  OUT="$(printf '%s' "$json" | python3 -I "$S" "$mode" 2>"$T/err")"; RC=$?; ERR="$(cat "$T/err")"
+  OUT="$(printf '%s' "$json" | python3 -I -B "$S" "$mode" 2>"$T/err")"; RC=$?; ERR="$(cat "$T/err")"
 }
 # cli <dir> <args...>: a command run by hand from <dir> (mode, wait-heavy). Sets OUT, ERR, RC.
 cli() {
   local dir="$1"; shift
-  OUT="$(cd "$dir" && python3 -I "$S" "$@" </dev/null 2>"$T/err")"; RC=$?; ERR="$(cat "$T/err")"
+  OUT="$(cd "$dir" && python3 -I -B "$S" "$@" </dev/null 2>"$T/err")"; RC=$?; ERR="$(cat "$T/err")"
 }
 edit() { run claims "$1" "{\"cwd\":\"$1\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$2\"}}"; }
 bash_cmd() { run heavy "$1" "$(python3 -c 'import json,sys; print(json.dumps({"cwd": sys.argv[1], "tool_name": "Bash", "tool_input": {"command": sys.argv[2]}}))' "$1" "$2")"; }
@@ -154,7 +154,7 @@ check 'block lists the running jobs'          '[[ $ERR == *"99001 node /usr/bin/
 check 'block gives the wait-heavy command'    '[[ $ERR == *"wait-heavy && <your command>"* ]]'
 bash_cmd "$T/wt-a" "./scripts/preflight.sh"; check 'other heavy entry: blocked'   '[[ $RC == 2 ]]'
 bash_cmd "$T/wt-a" 'pgrep -f "pnpm test"';   check 'pgrep escape: allowed'        '[[ $RC == 0 ]]'
-bash_cmd "$T/wt-a" "python3 -I $S wait-heavy && pnpm test"; check 'wait-heavy escape: allowed' '[[ $RC == 0 ]]'
+bash_cmd "$T/wt-a" "python3 -I -B $S wait-heavy && pnpm test"; check 'wait-heavy escape: allowed' '[[ $RC == 0 ]]'
 printf '99001 node /usr/bin/pnpm test\n99003 python3 /x/mjr_hooks.py wait-heavy pnpm test\n99004 pgrep -f pnpm test\n' >"$T/ps.txt"
 bash_cmd "$T/wt-a" "pnpm test";        check 'hook and pgrep processes not counted' '[[ $RC == 0 ]]'
 printf '99001 node /usr/bin/pnpm test\n' >"$T/ps.txt"
@@ -166,6 +166,56 @@ cfg '{"board": ".mjr", "heavy": ["pnpm test"]}'
 printf '99001 node /usr/bin/pnpm test\n99002 node /usr/bin/pnpm test\n' >"$T/ps.txt"
 bash_cmd "$T/wt-a" "pnpm test";        check 'defaults: max 2 jobs'               '[[ $RC == 2 && $ERR == *"the limit is 2"* ]]'
 cfg "$BASECFG"
+
+group "heavy: a command, not a word anywhere"
+# One job running and a limit of 1, so every command the hook takes for heavy is blocked.
+cfg '{"board": ".mjr", "heavy": ["turbo", "pnpm test", "next build", "playwright", "preflight"], "heavy_max_jobs": 1, "heavy_max_load": 1000, "heavy_min_free_gb": 0}'
+printf '99001 node /usr/bin/pnpm test\n' >"$T/ps.txt"
+allowed() { bash_cmd "$T/wt-a" "$1"; check "not heavy: $1" '[[ $RC == 0 ]]'; }
+blocked() { bash_cmd "$T/wt-a" "$1"; check "heavy: $1" '[[ $RC == 2 ]]'; }
+allowed 'echo "pnpm test"'
+allowed 'grep -n turbo log.md'
+allowed 'cat playwright.config.ts'
+allowed 'rg "next build" docs/'
+allowed 'echo "- 2026-12-24 10:00 a: ran mjr-preflight, turbo cache" >>log.md'
+allowed 'git commit -m "fix the turbo cache key"'
+allowed 'ls preflight/ && wc -l turbo.json'
+allowed 'python3 /x/bin/preflight_plan.py --json'
+allowed 'echo hi >turbo'
+blocked 'pnpm test'
+blocked 'cd x && pnpm test'
+blocked 'FOO=1 BAR=2 pnpm test -- --force'
+blocked 'time turbo run build'
+blocked 'nice -n 10 pnpm test'
+blocked 'timeout 600 pnpm test'
+blocked 'env -u X CI=1 turbo run lint'
+blocked "bash -c 'turbo run build'"
+blocked "sh -lc 'cd x && next build'"
+blocked './scripts/preflight.sh'
+blocked '/abs/path/scripts/preflight.sh --all'
+blocked 'pnpm turbo run test'
+blocked 'npx playwright test'
+blocked 'pnpm exec playwright test'
+blocked 'pnpm run test'
+blocked 'pnpm --filter web test'
+blocked 'echo $(pnpm test)'
+blocked 'echo `turbo run build`'
+blocked 'echo hi; next build'
+blocked 'git diff | turbo run lint'
+blocked '(cd x && turbo run build)'
+blocked $'cd x\npnpm test'
+blocked 'echo "unclosed quote && pnpm test'
+group "heavy: running jobs are processes of a heavy command"
+cfg '{"board": ".mjr", "heavy": ["turbo", "playwright", "preflight"], "heavy_max_jobs": 1, "heavy_max_load": 1000, "heavy_min_free_gb": 0}'
+printf '99001 grep --color turbo\n99002 vim playwright.config.ts\n99003 tail -f /x/logs/turbo\n99004 less /x/preflight\n' >"$T/ps.txt"
+bash_cmd "$T/wt-a" "turbo run build";  check 'grep/vim/tail/less of a heavy word: not jobs' '[[ $RC == 0 ]]'
+printf '99001 node /r/node_modules/.bin/turbo run test\n' >"$T/ps.txt"
+bash_cmd "$T/wt-a" "turbo run build";  check 'node .bin/turbo: a job'           '[[ $RC == 2 ]]'
+printf '99001 bash ./scripts/preflight.sh\n' >"$T/ps.txt"
+bash_cmd "$T/wt-a" "turbo run build";  check 'bash preflight.sh: a job'         '[[ $RC == 2 ]]'
+printf '99001 node /usr/bin/pnpm exec playwright test\n' >"$T/ps.txt"
+bash_cmd "$T/wt-a" "turbo run build";  check 'pnpm exec playwright: a job'      '[[ $RC == 2 ]]'
+: >"$T/ps.txt"; cfg "$BASECFG"
 
 group "wait-heavy"
 : >"$T/ps.txt"

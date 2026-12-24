@@ -7,7 +7,9 @@
   claims         block Edit/Write on a file another worker has claimed (PreToolUse)
   heavy          block a heavy job (build, e2e, preflight) unless the machine has room for it (PreToolUse on Bash):
                  alone it always runs; next to others only while fewer than heavy_max_jobs run, the 1-minute load
-                 is at most heavy_max_load and at least heavy_min_free_gb memory is available
+                 is at most heavy_max_load and at least heavy_min_free_gb memory is available. A heavy entry
+                 matches the first words of a command (after cd x &&, VAR=1, time, npx, pnpm exec, sh -c, $(...)),
+                 never a word inside quotes, a file name or a log line
   notify         a desktop popup (notify-send) for each new worker line in log.md whose state needs the user:
                  READY-*, BLOCKED, DONE, PLANNING, UNDELIVERED (PostToolUse). It works while the lead is closed;
                  each line pops up once, whichever session's hook sees it first. "notify": false turns it off,
@@ -32,6 +34,7 @@ import json
 import os
 import random
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -142,6 +145,155 @@ def ancestors():
     return pids
 
 
+# A heavy entry ("pnpm test", "turbo", "preflight") is a command, not a word: it matches only the first words of a
+# simple command (a segment of a shell line), after the prefixes that only start it (VAR=x, env, time, nice, ...)
+# and the package runners that run a tool by name (npx turbo, pnpm exec playwright, pnpm turbo, pnpm run test).
+# So a log line, a grep pattern or a file name that holds the word is not a heavy job.
+PUNCT = '();<>|&\n'
+WRAPPERS = {'env', 'time', 'nice', 'nohup', 'command', 'exec', 'sudo', 'timeout', 'stdbuf', 'ionice', 'chrt', 'taskset'}
+WRAPPER_ARG_FLAGS = {'-n', '-u', '-g', '-k', '-s', '-c', '-p', '-o', '-e', '-i', '--signal', '--kill-after', '--user'}
+SHELLS = {'bash', 'sh', 'zsh', 'dash', 'ksh'}
+INTERPRETERS = re.compile(r'^(node|nodejs|bun|deno|python\d*(\.\d+)?|bash|sh|zsh|dash|ksh)$')
+RUNNERS = {'pnpm', 'npm', 'yarn', 'bun', 'npx', 'bunx', 'pnpx'}
+RUNNER_ARG_FLAGS = {'--filter', '-F', '-C', '--dir', '--prefix', '-w', '--workspace'}
+SUBST = re.compile(r'\$\(([^()]*)\)|`([^`]*)`')
+
+
+def _words_of(text):
+    """The simple commands of a shell line, each a list of words (quotes removed); None if it cannot be parsed."""
+    try:
+        lx = shlex.shlex(text, posix=True, punctuation_chars=PUNCT)
+        lx.whitespace = ' \t\r'
+        lx.whitespace_split = True
+        toks = list(lx)
+    except ValueError:
+        return None
+    segs, cur, redirect = [], [], False
+    for t in toks:
+        if t and set(t) <= set(PUNCT):
+            if set(t) <= set('<>&') and t not in ('&', '&&'):
+                redirect = True  # >, 2>&, <<: the next word is its target, not a command word
+                continue
+            if cur:
+                segs.append(cur)
+            cur, redirect = [], False
+            continue
+        if redirect:
+            redirect = False
+            continue
+        if t != '$':  # the "$" of "$(" stands alone; "(" then starts the inner command
+            cur.append(t)
+    if cur:
+        segs.append(cur)
+    return segs
+
+
+def _strip_prefix(w):
+    """A simple command's words without what only starts it: VAR=x, env/time/nice/... and their flags."""
+    i = 0
+    while i < len(w):
+        if re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w[i]):
+            i += 1
+            continue
+        if os.path.basename(w[i]) in WRAPPERS:
+            tool = os.path.basename(w[i])
+            i += 1
+            while i < len(w) and (w[i].startswith('-') or re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w[i])):
+                i += 2 if w[i] in WRAPPER_ARG_FLAGS else 1
+            if tool == 'timeout' and i < len(w) and re.match(r'^\d+(\.\d+)?[smhd]?$', w[i]):
+                i += 1  # timeout's duration
+            continue
+        break
+    return w[i:]
+
+
+def _runner_forms(w):
+    """The command as written, plus what a package runner runs: `pnpm run test` -> `pnpm test`, and
+    `npx turbo`, `pnpm exec turbo`, `pnpm turbo` -> `turbo`. Runner flags (--filter x, -r) are dropped."""
+    forms = [w]
+    if not w or os.path.basename(w[0]) not in RUNNERS:
+        return forms
+    rest, i = [], 1
+    while i < len(w):
+        if w[i].startswith('-'):
+            i += 2 if w[i] in RUNNER_ARG_FLAGS else 1
+            continue
+        rest = w[i:]
+        break
+    if rest and rest[0] == 'run':
+        rest = rest[1:]
+    forms.append([os.path.basename(w[0])] + rest)
+    if rest and rest[0] in ('exec', 'dlx', 'x'):
+        rest = rest[1:]
+    if rest:
+        forms.append(rest)
+    return forms
+
+
+def _entry_matches(entry, w):
+    """Does the heavy entry (words) start these command words? The first word is compared by basename, and a
+    one-word entry also matches a script of that name with any extension (preflight -> ./scripts/preflight.sh)."""
+    if not entry or len(w) < len(entry):
+        return False
+    first = os.path.basename(w[0])
+    want = os.path.basename(entry[0])
+    if first != want and not (len(entry) == 1 and os.path.splitext(first)[0] == want):
+        return False
+    return w[1:len(entry)] == entry[1:]
+
+
+def _segments(cmd, depth=0):
+    """Every simple command a shell line runs, prefixes stripped: its segments, `sh -c '...'` strings and
+    $(...) / backtick substitutions, each searched again (a few levels deep)."""
+    segs = _words_of(cmd)
+    if segs is None:
+        return None
+    out = []
+    for s in segs:
+        s = _strip_prefix(s)
+        if not s:
+            continue
+        out.append(s)
+        if depth < 4 and os.path.basename(s[0]) in SHELLS:
+            for j, a in enumerate(s[1:], 1):
+                if re.match(r'^-[A-Za-z]*c[A-Za-z]*$', a) and j + 1 < len(s):
+                    inner = _segments(s[j + 1], depth + 1)
+                    out.extend(inner or [])
+                    break
+    if depth < 4:
+        for m in SUBST.finditer(cmd):
+            out.extend(_segments(m.group(1) or m.group(2) or '', depth + 1) or [])
+    return out
+
+
+def heavy_in_command(cfg, cmd):
+    """The heavy entries this shell command starts. A command that cannot be parsed falls back to the old
+    substring test, so a broken quote never lets a heavy job through."""
+    entries = [p for p in cfg.get('heavy', []) if p]
+    segs = _segments(cmd)
+    if segs is None:
+        return [p for p in entries if p in cmd]
+    found = []
+    for p in entries:
+        try:
+            e = shlex.split(p)
+        except ValueError:
+            e = p.split()
+        if any(_entry_matches(e, f) for s in segs for f in _runner_forms(s)):
+            found.append(p)
+    return found
+
+
+def _proc_words(args):
+    """A process's argv (from ps) without its interpreter and the interpreter's flags."""
+    w = args.split()
+    if w and INTERPRETERS.match(os.path.basename(w[0])):
+        w = w[1:]
+        while w and w[0].startswith('-'):
+            w = w[1:]
+    return _strip_prefix(w)
+
+
 def heavy_running(cfg, names=None, skip=()):
     """Lines of `ps` for heavy jobs now running (names: which heavy entries to look for)."""
     try:
@@ -150,12 +302,14 @@ def heavy_running(cfg, names=None, skip=()):
         return []
     found = []
     for p in names if names is not None else [x for x in cfg.get('heavy', []) if x]:
-        rx = re.compile(r'(^|[\s/])' + re.escape(p) + r'(\s|$)')
+        e = p.split()
         for l in ps:
             parts = l.split(None, 1)
             if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) in skip:
                 continue
-            if rx.search(parts[1]) and 'pgrep' not in parts[1] and 'mjr_hooks.py' not in parts[1]:
+            if 'pgrep' in parts[1] or 'mjr_hooks.py' in parts[1]:
+                continue
+            if any(_entry_matches(e, f) for f in _runner_forms(_proc_words(parts[1]))):
                 found.append(l.strip()[:200])
     return found
 
@@ -404,7 +558,7 @@ def main():
 
     if mode == 'heavy':
         cmd = (data.get('tool_input') or {}).get('command') or ''
-        wanted = [p for p in cfg.get('heavy', []) if p and p in cmd]
+        wanted = heavy_in_command(cfg, cmd)
         if not wanted or 'pgrep' in cmd or 'wait-heavy' in cmd:
             return
         jobs = heavy_jobs(cfg, skip=ancestors())
