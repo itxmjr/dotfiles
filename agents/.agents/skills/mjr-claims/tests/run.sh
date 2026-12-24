@@ -165,6 +165,58 @@ check 'snapshot removed after the check'        '! ls "$(git -C "$T/wt-a" rev-pa
 git -C "$T/wt-a" checkout -q -- src/a/f.ts
 check 'snapshot is not in the work tree'        '[[ -z $(git -C "$T/wt-a" status --porcelain) ]]'
 
+group "claims: review fixes"
+pre2()  { run claims-snapshot "$T/wt-a" "{\"cwd\":\"$T/wt-a\",\"session_id\":\"s7\",\"tool_use_id\":\"$1\"}"; }
+post2() { run claims-check "${2:-$T/wt-a}" "{\"cwd\":\"${2:-$T/wt-a}\",\"session_id\":\"s7\",\"tool_use_id\":\"$1\"}"; }
+# 1. every config file is the lead's, also one that does not exist yet; a worker-written "lead" is never trusted
+edit "$T/wt-a" "$T/wt-a/.claude/mjr.json"; check '#1 a new .claude/mjr.json from a worker: blocked' '[[ $RC == 2 && $ERR == *"board config"* ]]'
+mkdir -p "$T/wt-a/.claude"; printf '{"board": ".mjr", "lead": "%s"}\n' "$T/wt-a" >"$T/wt-a/.claude/mjr.json"
+edit "$T/wt-a" "$T/wt-a/.mjr/mode.md";     check '#1 the attack: worker names itself lead, mode.md still blocked' '[[ $RC == 2 && $ERR == *"approval mode"* ]]'
+edit "$T/wt-a" "$T/wt-a/.mjr/claims.md";   check '#1 the attack: claims.md still blocked'  '[[ $RC == 2 ]]'
+edit "$T/wt-a" "$T/wt-a/.claude/mjr.json"; check '#1 the attack: its own config still blocked' '[[ $RC == 2 ]]'
+rm -r "$T/wt-a/.claude"
+edit "$M" "$B/mode.md";                    check '#1 the lead keeps the mode'              '[[ $RC == 0 ]]'
+# 7. a worker writes only its own board files; nobody edits another checkout
+for f in board.md claims.md lead.md briefs/a.md inbox/a.md status/b.md proposals/b-1.md; do
+  edit "$T/wt-a" "$T/wt-a/.mjr/$f";         check "#7 worker writes $f: blocked"            '[[ $RC == 2 ]]'
+done
+for f in status/a.md proposals/a-3.md log.md results/preflight/x/record.json; do
+  edit "$T/wt-a" "$T/wt-a/.mjr/$f";         check "#7 worker writes $f: allowed"            '[[ $RC == 0 ]]'
+done
+edit "$T/wt-c" "$T/wt-c/.mjr/status/c.md"; check '#7 an unregistered checkout writes a status: blocked' '[[ $RC == 2 ]]'
+edit "$M" "$B/board.md";                   check '#7 the lead writes board.md: allowed'    '[[ $RC == 0 ]]'
+edit "$M" "$B/claims.md";                  check '#7 the lead writes claims.md: allowed'   '[[ $RC == 0 ]]'
+edit "$T/wt-a" "$T/wt-b/README.md";        check "#7 a worker edits another worker's worktree: blocked" '[[ $RC == 2 && $ERR == *"another checkout"* ]]'
+edit "$T/wt-a" "$M/README.md";             check "#7 a worker edits the lead's checkout: blocked" '[[ $RC == 2 ]]'
+edit "$M" "$T/wt-a/README.md";             check "#7 the lead edits a worker's worktree: blocked" '[[ $RC == 2 ]]'
+edit "$T/wt-a" "/tmp/mjr-su-outside.txt";  check '#7 a path outside every checkout: allowed' '[[ $RC == 0 ]]'
+# 5 + R1. a change of a lead file seen from a worker always warns (no file a worker writes can prove the lead
+# made it), and the warning never says "put it back"
+pre2 u5; echo auto >"$B/mode.md"; echo "- 2026-12-24 12:00 lead: MODE ask → auto (x)" >>"$B/log.md"; post2 u5
+check '#5/R1 a mode change with a MODE log line: still warned, gently' '[[ $RC == 2 && $ERR == *"If the lead just changed them, there is nothing to do"* && $ERR != *"Put back"* ]]'
+pre2 u6; echo "- 2026-12-24 12:01 lead: MODE auto → ask (fake)" >>"$B/log.md"; echo ask >"$B/mode.md"
+printf '{"board": ".mjr", "claims": {"bash_warn": false}}\n' >"$B/config.json"; post2 u6
+check 'R1 the attack: a fake MODE line, then mode.md and config.json changed: warned' '[[ $RC == 2 && $ERR == *"mode.md"* && $ERR == *"config.json"* ]]'
+check 'R1 ...and logged as CLAIMS-WARN'                   'tail -1 "$B/log.md" | grep -q "CLAIMS-WARN"'
+cfg "$BASECFG"; rm -f "$B/mode.md"
+# 6. a Bash command that commits another worker's file is caught; merged base work is not this command's
+pre2 u7; echo sneaky >>"$T/wt-a/src/b/g.ts"; git -C "$T/wt-a" commit -qam sneaky; post2 u7
+check "#6 committing another worker's file: warned"      '[[ $RC == 2 && $ERR == *"src/b/g.ts"* ]]'
+pre2 u8; echo own >>"$T/wt-a/src/a/f.ts"; git -C "$T/wt-a" commit -qam own; post2 u8
+check '#6 committing your own file: silent'               '[[ $RC == 0 ]]'
+mkdir -p "$M/src/b"; echo base >"$M/src/b/from-base.ts"; git -C "$M" add src/b/from-base.ts; git -C "$M" commit -qm base
+pre2 u9; git -C "$T/wt-a" merge -q --no-edit main; post2 u9
+check '#6 merging the base (their merged work): silent'   '[[ $RC == 0 ]]'
+# 8. two Bash calls at once in one session keep their own snapshots
+pre2 u10; pre2 u11; post2 u10
+echo parallel >>"$T/wt-a/src/b/g.ts"; post2 u11
+check '#8 the second of two parallel calls is still checked' '[[ $RC == 2 && $ERR == *"src/b/g.ts"* ]]'
+git -C "$T/wt-a" checkout -q -- src/b/g.ts
+# 9c. rows written ./dir/ or as an absolute path under a checkout still match
+printf '| ./lib2/ | b | 2026-12-24 |\n| %s/abs2/ | b | 2026-12-24 |\n' "$M" >>"$B/claims.md"
+edit "$T/wt-a" "$T/wt-a/lib2/x.ts";        check '#9c a ./lib2/ row matches'               '[[ $RC == 2 && $ERR == *"\"b\""* ]]'
+edit "$T/wt-a" "$T/wt-a/abs2/x.ts";        check '#9c an absolute row under a checkout matches' '[[ $RC == 2 && $ERR == *"\"b\""* ]]'
+
 if [ -z "${MJR_VIA_SHIM:-}" ]; then
   group "claims: the short mode names"
   run snapshot "$T/wt-a" "{\"cwd\":\"$T/wt-a\",\"session_id\":\"s9\"}"; echo short >"$T/wt-a/src/b/g.ts"

@@ -65,12 +65,53 @@ def load_cfg(root):
 
 
 def guarded_files(board, root):
-    """The lead's files no other checkout may change: the approval mode (with a board) and the config."""
+    """The lead's files no other checkout may change: the approval mode (with a board) and every config file the
+    hooks could read, whether it exists or not (a new .claude/mjr.json would be read before .mjr/config.json)."""
     out = {'mode.md': os.path.realpath(os.path.join(board, 'mode.md'))} if board else {}
-    p = cfg_path(root)
-    if p:
-        out[os.path.basename(p)] = os.path.realpath(p)
+    for rel in CFG_FILES:
+        out[rel] = os.path.realpath(os.path.join(root, rel))
     return out
+
+
+def worktree_roots(root):
+    """Real paths of every worktree of this repo (the main checkout and the linked ones)."""
+    try:
+        r = subprocess.run(['git', '-C', root, 'worktree', 'list', '--porcelain'], capture_output=True, text=True,
+                           timeout=5, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'})
+    except Exception:
+        return []
+    return [os.path.realpath(l[9:]) for l in r.stdout.splitlines() if l.startswith('worktree ')]
+
+
+def worker_roots(cfg, root):
+    """Real paths of the worktrees the board registers as workers."""
+    b = cfg.get('board')
+    if not isinstance(b, str):
+        return set()
+    return {os.path.realpath(os.path.expanduser(c[1])) for c in table(os.path.join(root, b, 'board.md'))
+            if len(c) >= 2 and c[1]}
+
+
+def head_of(root):
+    try:
+        return subprocess.run(['git', '-C', root, 'rev-parse', '-q', '--verify', 'HEAD'], capture_output=True,
+                              text=True, timeout=5).stdout.strip() or None
+    except Exception:
+        return None
+
+
+def committed_paths(root, old, new, base):
+    """Files changed by the commits old..new that did not come from the base (a merge or rebase onto the base
+    brings other workers' merged work; that is not this command's change)."""
+    cmd = ['git', '-C', root, 'log', '--format=', '--name-only', f'{old}..{new}']
+    if base and subprocess.run(['git', '-C', root, 'rev-parse', '-q', '--verify', base], capture_output=True,
+                               timeout=5).returncode == 0:
+        cmd += ['--not', base]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'})
+    except Exception:
+        return set()
+    return {l for l in r.stdout.splitlines() if l.strip()} if r.returncode == 0 else set()
 
 
 def _sig(path):
@@ -114,7 +155,9 @@ def snapshot_file(root, data):
         return None
     if not gd:
         return None
-    sid = re.sub(r'[^A-Za-z0-9_-]', '', str(data.get('session_id') or 'session'))[:64] or 'session'
+    # one snapshot per tool call (two Bash calls of one session can run at once); the session id as a fallback
+    key = data.get('tool_use_id') or data.get('session_id') or 'session'
+    sid = re.sub(r'[^A-Za-z0-9_-]', '', str(key))[:80] or 'session'
     return os.path.join(gd, f'mjr-claims-snapshot-{sid}.json')
 
 
@@ -187,9 +230,13 @@ def block(msg):
 
 
 def is_lead(cfg, root):
-    """The lead's checkout: the config's "lead" path, else the main worktree (not a linked one)."""
-    if cfg.get('lead'):
-        return os.path.realpath(os.path.expanduser(cfg['lead'])) == os.path.realpath(root)
+    """The lead's checkout: the config's "lead" path, else the main worktree (not a linked one). A "lead" that
+    names a registered worker's worktree is never trusted: a worker can write a config through its links."""
+    lead = cfg.get('lead')
+    if isinstance(lead, str) and lead.strip():
+        lp = os.path.realpath(os.path.expanduser(lead))
+        if lp not in worker_roots(cfg, root):
+            return lp == os.path.realpath(root)
     try:
         r = subprocess.run(['git', '-C', root, 'rev-parse', '--git-dir', '--git-common-dir'],
                            capture_output=True, text=True, timeout=5)
@@ -198,6 +245,40 @@ def is_lead(cfg, root):
     except Exception:
         return False
 
+
+
+def norm_rows(rows, roots):
+    """Claims rows as repo-relative patterns: a leading ./ is dropped, an absolute path under a worktree of this
+    repo becomes relative to it."""
+    out = []
+    for c in rows:
+        pat = c[0].strip()
+        while pat.startswith('./'):
+            pat = pat[2:]
+        if pat.startswith('/'):
+            for r in sorted(roots, key=len, reverse=True):
+                if pat == r or pat.startswith(r + '/'):
+                    pat = os.path.relpath(pat, r) + ('/' if pat.endswith('/') else '')
+                    break
+        out.append([pat] + c[1:])
+    return out
+
+
+def board_rule(rel_b, name):
+    """Why a non-lead checkout may not write this board file (path inside the board), or None. A worker writes
+    only its own status/<name>.md and proposals/<name>-*.md, and the log."""
+    parts = rel_b.split(os.sep)
+    top = parts[0]
+    if top in ('board.md', 'claims.md', 'lead.md', 'mode.md'):
+        return f'{top} is the lead\'s'
+    if top in ('briefs', 'inbox'):
+        return f'{top}/ is the lead\'s'
+    if top == 'status' and rel_b != os.path.join('status', f'{name}.md'):
+        return 'only your own status file (status/<you>.md)'
+    if top == 'proposals' and not (name and len(parts) == 2 and parts[1].startswith(f'{name}-')
+                                   and parts[1].endswith('.md')):
+        return 'only your own proposals (proposals/<you>-<n>.md)'
+    return None
 
 
 def claims_table(cfg, root, board):
@@ -259,9 +340,20 @@ def main():
         if real in guarded.values() and not lead:
             block(f'[mjr claims] the board config ({os.path.basename(real)}) is the lead\'s; only the lead changes '
                   f'it, on the user\'s word. Do not edit it from here: {ask}.')
-        if rel.startswith('..') or (board and real.startswith(os.path.realpath(board) + os.sep)):
+        if board and real.startswith(os.path.realpath(board) + os.sep):
+            why = None if lead else board_rule(os.path.relpath(real, os.path.realpath(board)), name)
+            if why:
+                block(f'[mjr claims] {os.path.relpath(real, os.path.realpath(board))}: {why} ({cfg["board"]}/). '
+                      f'Do not edit it from here: {ask}.')
             return
-        rows = [c for c in table(table_file) if len(c) >= 2 and c[0]]
+        roots = worktree_roots(root)
+        holder = max((r for r in roots if real == r or real.startswith(r + os.sep)), key=len, default=None)
+        if holder and holder != os.path.realpath(root):
+            block(f'[mjr claims] {real} is in another checkout ({holder}). Edit only in your own worktree; '
+                  f'{ask}.')
+        if rel.startswith('..'):
+            return
+        rows = norm_rows([c for c in table(table_file) if len(c) >= 2 and c[0]], roots)
         owners = claim_owners(rows, rel)
         why = verdict(owners, name)
         if not why:
@@ -275,15 +367,18 @@ def main():
         block(f'[mjr claims] {rel} is claimed by worker "{next(iter(owners))}" ({label}). '
               f'Do not edit it from here: {ask}.')
 
-    if mode in ('snapshot', 'check') and (cfg.get('claims') or {}).get('bash_warn') is False:
+    if mode == 'snapshot' and (cfg.get('claims') or {}).get('bash_warn') is False:
         return  # claims.bash_warn: false turns the Bash-change warning off (it costs two git calls per command)
+    # check never reads bash_warn: the command may just have turned it off. With it off, no snapshot exists and
+    # check has nothing to compare; with a snapshot, the check always runs.
 
     if mode == 'snapshot':  # PreToolUse Bash: what git sees before the command runs
         snap = snapshot_file(root, data)
         paths = changed_paths(root)
         if not snap or paths is None:
             return
-        state = {'paths': paths, 'guarded': {k: _sig(p) for k, p in guarded_files(board, root).items()}}
+        state = {'paths': paths, 'guarded': {k: _sig(p) for k, p in guarded_files(board, root).items()},
+                 'head': head_of(root)}
         with open(snap, 'w', encoding='utf-8') as f:
             json.dump(state, f)
         return
@@ -302,26 +397,37 @@ def main():
         if after is None:
             return
         old = before.get('paths') or {}
-        touched = sorted(p for p in set(old) | set(after) if old.get(p, 'absent') != after.get(p, 'absent'))
-        rows = [c for c in table(table_file) if len(c) >= 2 and c[0]]
-        hits = [f'{rel} ({why})' for rel in touched for why in [verdict(claim_owners(rows, rel), name)] if why]
-        if not lead:
+        touched = {p for p in set(old) | set(after) if old.get(p, 'absent') != after.get(p, 'absent')}
+        new_head = head_of(root)
+        if before.get('head') and new_head and new_head != before['head']:  # the command committed, reset or checked out
+            touched |= committed_paths(root, before['head'], new_head, cfg.get('base') or 'main')
+        rows = norm_rows([c for c in table(table_file) if len(c) >= 2 and c[0]], worktree_roots(root))
+        hits = [f'{rel} ({why})' for rel in sorted(touched) for why in [verdict(claim_owners(rows, rel), name)] if why]
+        lead_files = []
+        if not lead:  # nothing a worker can write (the log included) can prove the lead made a change: always warn
             for k, p in guarded_files(board, root).items():
                 if (before.get('guarded') or {}).get(k) != _sig(p):
-                    hits.append(f'{k} (the lead\'s board file)')
-        if not hits:
+                    lead_files.append(k)
+        if not hits and not lead_files:
             return
         if board:
             who = name or ('lead' if lead else os.path.basename(root))
             try:
                 with open(os.path.join(board, 'log.md'), 'a', encoding='utf-8') as f:
-                    f.write(f'- {time.strftime("%Y-%m-%d %H:%M")} {who}: CLAIMS-WARN {"; ".join(hits)[:400]} '
-                            f'(by Bash)\n')
+                    f.write(f'- {time.strftime("%Y-%m-%d %H:%M")} {who}: CLAIMS-WARN '
+                            f'{"; ".join(hits + [k + " (lead file)" for k in lead_files])[:400]} (by Bash)\n')
             except Exception:
                 pass
-        block('[mjr claims] this Bash command changed files that are not yours:\n  ' + '\n  '.join(hits) +
-              f'\nPut them back as they were (only your own changes to them), then {ask}. '
-              'Run formatters and scripts only on paths you own.')
+        msg = []
+        if hits:
+            msg.append('[mjr claims] this Bash command changed files that are not yours:\n  ' + '\n  '.join(hits) +
+                       f'\nPut back only your own changes to them (look at `git diff <path>` first; never discard '
+                       f'anyone else\'s work), then {ask}. Run formatters and scripts only on paths you own.')
+        if lead_files:
+            msg.append('[mjr claims] the lead\'s board files changed while this Bash command ran: ' +
+                       ', '.join(lead_files) + '. If the lead just changed them, there is nothing to do. Otherwise '
+                       f'do not change them back yourself: {ask}.')
+        block('\n'.join(msg))
 
 
 if __name__ == '__main__':

@@ -21,7 +21,12 @@ root>"}`. Rows: `| path or glob | owner | since |`.
 - Two equally specific rows with different owners are a conflict: the edit is blocked until the lead fixes them.
 - Patterns are literal except `*` (which also crosses `/`) and `?`. `app/[orgId]/page.tsx` and `(group)/`
   match as written.
-- From any checkout but the lead's, the board's `mode.md` and the config file cannot be edited at all.
+- From any checkout but the lead's, the board's `mode.md` and the config files (`.claude/mjr.json` and
+  `.mjr/config.json`, also one that does not exist yet) cannot be edited at all, nor `board.md`, `claims.md`,
+  `lead.md`, `briefs/` and `inbox/`. A worker writes only its own `status/<name>.md`, its `proposals/<name>-*.md`
+  and the log. A config's `lead` naming a worker's worktree is never trusted.
+- Nobody edits a file inside another checkout of the repo (another worker's worktree, or the lead's): edit only
+  in your own worktree.
 
 ## When an edit is blocked or a CLAIMS-WARN appears
 
