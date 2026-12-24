@@ -4,12 +4,9 @@
   session-start  worker: its board row, brief, inbox, the lead's name and the last log lines.
                  lead: a checklist for after a start, resume or compaction, and every worker's status line.
                  (SessionStart)
-  claims         block Edit/Write on a file another worker has claimed, and on mode.md or the config from any
-                 checkout but the lead's (PreToolUse)
-  claims-snapshot / claims-check
-                 PreToolUse / PostToolUse on Bash: note what `git status` lists before the command, compare after,
-                 and warn (a Bash command cannot be undone by a hook) when it changed another worker's claimed
-                 file, a locked one, or mode.md / the config from a non-lead checkout; also a CLAIMS-WARN log line
+  claims, claims-snapshot, claims-check
+                 moved to mjr-claims (hooks/mjr_claims.py): this script runs it with the same input, arguments
+                 and exit code, so settings written for this script keep working
   heavy, wait-heavy
                  moved to mjr-machine (hooks/mjr_machine.py): this script runs it with the same input, arguments
                  and exit code, so settings written for this script keep working
@@ -75,60 +72,6 @@ def load_cfg(root):
         return None
 
 
-def guarded_files(board, root):
-    """The lead's files no other checkout may change: the approval mode and the config (auto_scope lives there)."""
-    out = {'mode.md': os.path.realpath(os.path.join(board, 'mode.md'))}
-    p = cfg_path(root)
-    if p:
-        out[os.path.basename(p)] = os.path.realpath(p)
-    return out
-
-
-def _sig(path):
-    try:
-        st = os.stat(path)
-        return [st.st_mtime_ns, st.st_size]
-    except OSError:
-        return None
-
-
-def changed_paths(root):
-    """{repo-relative path: [mtime_ns, size] or None} for every path `git status` lists (changed, staged, untracked,
-    deleted), so two snapshots show what a command in between changed. GIT_OPTIONAL_LOCKS=0: never takes the
-    index lock, so the hook never collides with the session's own git commands."""
-    try:
-        r = subprocess.run(['git', '-C', root, 'status', '--porcelain', '-z', '--untracked-files=all'],
-                           capture_output=True, text=True, timeout=20, env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'})
-    except Exception:
-        return None
-    if r.returncode != 0:
-        return None
-    out, parts, i = {}, r.stdout.split('\0'), 0
-    while i < len(parts):
-        e = parts[i]
-        i += 1
-        if len(e) < 4:
-            continue
-        path = e[3:]
-        out[path] = _sig(os.path.join(root, path))
-        if e[0] in 'RC' and i < len(parts):  # a rename or copy: the next entry is its old path
-            out[parts[i]] = None
-            i += 1
-    return out
-
-
-def snapshot_file(root, data):
-    try:
-        gd = subprocess.run(['git', '-C', root, 'rev-parse', '--absolute-git-dir'], capture_output=True, text=True,
-                            timeout=5).stdout.strip()
-    except Exception:
-        return None
-    if not gd:
-        return None
-    sid = re.sub(r'[^A-Za-z0-9_-]', '', str(data.get('session_id') or 'session'))[:64] or 'session'
-    return os.path.join(gd, f'mjr-claims-snapshot-{sid}.json')
-
-
 def table(path):
     """Rows of the markdown tables in a file, header and separator rows dropped."""
     rows = []
@@ -152,49 +95,6 @@ def current_worker(board, root):
         if len(cells) >= 2 and cells[1] and os.path.realpath(os.path.expanduser(cells[1])) == me:
             return cells[0], cells
     return None, None
-
-
-LOCKED = 'locked'  # a claims row owned by "locked": nobody edits that path, the lead included
-
-
-def _claim_regex(pat):
-    """A claims pattern as a regex: `*` and `?` are wildcards (`*` also crosses `/`, as fnmatch did); everything
-    else is literal, so Next.js paths like app/[orgId]/ or (group)/ match as written."""
-    return re.compile(''.join('.*' if ch == '*' else '.' if ch == '?' else re.escape(ch) for ch in pat) + r'\Z',
-                      re.S)
-
-
-def claim_owners(rows, rel):
-    """The owners of the most specific claims rows that cover rel: one owner normally, several on a tie.
-
-    Specificity: a row naming the file exactly beats everything (that is how the lead lends one file); then the
-    longest literal part before the first wildcard (a folder row `dir/`: its whole length), then the longest
-    pattern. So a worker's specific row inside another worker's folder wins for that worker, and the reverse.
-    """
-    best, owners = None, set()
-    for c in rows:
-        pat, owner = c[0].strip(), c[1].strip()
-        p = pat.rstrip('/')
-        wild = any(ch in pat for ch in '*?')
-        if rel == p:
-            rank = (2, len(p), len(p))
-        elif not wild and rel.startswith(p + '/'):
-            rank = (1, len(p) + 1, len(p) + 1)
-        elif wild and _claim_regex(pat).match(rel):
-            lit = min(pat.index(ch) for ch in '*?' if ch in pat)
-            rank = (1, lit, len(pat))
-        else:
-            continue
-        if best is None or rank > best:
-            best, owners = rank, {owner}
-        elif rank == best:
-            owners.add(owner)
-    return owners
-
-
-def block(msg):
-    sys.stderr.write(msg + '\n')
-    sys.exit(2)
 
 
 def is_lead(cfg, root):
@@ -259,7 +159,7 @@ DEFAULTS = {
     'review': {'passes': 1, 're_passes': 1, 'model': 'review'},
     'private_words': [], 'signing_reminder': True, 'user_name': 'the user',
     'notify': None,  # None: the default states (NOTIFY_STATES); false: off; a list: those states
-    'preflight': {}, 'claims': {'bash_warn': True},
+    'preflight': {}, 'claims': {'bash_warn': True, 'file': None},
 }
 LEGACY_KEYS = ('heavy_max_jobs', 'heavy_max_load', 'heavy_min_free_gb')  # still read; machine.* wins
 
@@ -316,10 +216,12 @@ def config_problems(cfg):
                         out.append(f'machine.{kk}: {json.dumps(vv)} is not a number')
             elif k == 'claims':
                 for kk, vv in v.items():
-                    if kk != 'bash_warn':
+                    if kk not in DEFAULTS['claims']:
                         out.append(f'unknown key "claims.{kk}"')
-                    elif not isinstance(vv, bool):
+                    elif kk == 'bash_warn' and not isinstance(vv, bool):
                         out.append('claims.bash_warn: true or false')
+                    elif kk == 'file' and not (vv is None or isinstance(vv, str)):
+                        out.append('claims.file: a path from the repo root')
         elif k in LEGACY_KEYS:
             bad = not _is_num(v)
         if bad:
@@ -444,26 +346,33 @@ def shutil_which(cmd):
     return shutil.which(cmd)
 
 
-def forward_to_machine(mode):
-    """heavy and wait-heavy moved to mjr-machine: run it with the same input, arguments and exit code, so
-    projects whose settings still call this script keep their heavy guard."""
+MOVED = {'heavy': ('mjr-machine', 'mjr_machine.py', 'heavy'), 'wait-heavy': ('mjr-machine', 'mjr_machine.py', 'wait-heavy'),
+         'claims': ('mjr-claims', 'mjr_claims.py', 'claims'), 'claims-snapshot': ('mjr-claims', 'mjr_claims.py', 'snapshot'),
+         'claims-check': ('mjr-claims', 'mjr_claims.py', 'check')}
+
+
+def forward(mode):
+    """heavy/wait-heavy moved to mjr-machine, claims/claims-snapshot/claims-check to mjr-claims: run the new hook
+    with the same input, arguments and exit code, so projects whose settings still call this script keep their
+    guards."""
+    skill, script, new_mode = MOVED[mode]
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     real = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-    target = next((t for t in (os.path.join(d, 'mjr-machine', 'hooks', 'mjr_machine.py') for d in (here, real))
-                   if os.path.isfile(t)), None)
+    target = next((t for t in (os.path.join(d, skill, 'hooks', script) for d in (here, real)) if os.path.isfile(t)),
+                  None)
     if not target:
-        sys.stderr.write('[mjr] mjr-machine is not installed: the heavy-job guard is off.\n')
+        sys.stderr.write(f'[mjr] {skill} is not installed: its guard is off.\n')
         return 0
-    stdin = sys.stdin.buffer.read() if mode == 'heavy' else None
-    r = subprocess.run([sys.executable, '-I', '-B', target, mode] + sys.argv[2:], input=stdin,
+    stdin = None if mode == 'wait-heavy' else sys.stdin.buffer.read()
+    r = subprocess.run([sys.executable, '-I', '-B', target, new_mode] + sys.argv[2:], input=stdin,
                        stdin=None if stdin is not None else subprocess.DEVNULL)
     return r.returncode
 
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ''
-    if mode in ('heavy', 'wait-heavy'):
-        sys.exit(forward_to_machine(mode))
+    if mode in MOVED:
+        sys.exit(forward(mode))
     data = {}
     if mode not in ('mode', 'config'):
         try:
@@ -585,92 +494,6 @@ def main():
     if mode == 'notify':
         notify_new_lines(cfg, board)
         return
-
-    if mode == 'claims':
-        ti = data.get('tool_input') or {}
-        path = ti.get('file_path') or ti.get('notebook_path')
-        if not path:
-            return
-        real = os.path.realpath(path)
-        rel = os.path.relpath(real, os.path.realpath(root))
-        guarded = guarded_files(board, root)
-        if real == guarded['mode.md'] and not is_lead(cfg, root):
-            block('[mjr claims] the approval mode (mode.md) is the user\'s; only the lead changes it, on the user\'s '
-                  'word, with `mjr_hooks.py mode`.')
-        if real in guarded.values() and not is_lead(cfg, root):
-            block(f'[mjr claims] the board config ({os.path.basename(real)}) is the lead\'s; only the lead changes '
-                  'it, on the user\'s word. Tell the lead what you need.')
-        if rel.startswith('..') or real.startswith(os.path.realpath(board) + os.sep):
-            return
-        rows = [c for c in table(os.path.join(board, 'claims.md')) if len(c) >= 2 and c[0]]
-        owners = claim_owners(rows, rel)
-        if not owners:
-            return
-        if len(owners) > 1:
-            block(f'[mjr claims] {rel} has equally specific claims by {", ".join(sorted(owners))} '
-                  f'({cfg["board"]}/claims.md): ambiguous. Do not edit it; ask the lead to fix the claims.')
-        owner = next(iter(owners))
-        if owner == LOCKED:
-            block(f'[mjr claims] {rel} is locked ({cfg["board"]}/claims.md): nobody edits it. Ask the lead (or the '
-                  f'user) first.')
-        if owner != name:
-            block(f'[mjr claims] {rel} is claimed by worker "{owner}" ({cfg["board"]}/claims.md). '
-                  f'Do not edit it from here: tell the lead (SendMessage) what you need changed.')
-        return
-
-    if mode in ('claims-snapshot', 'claims-check') and effective(cfg)['claims'].get('bash_warn') is False:
-        return  # claims.bash_warn: false turns the Bash-change warning off (it costs two git calls per command)
-
-    if mode == 'claims-snapshot':  # PreToolUse Bash: what git sees before the command runs
-        snap = snapshot_file(root, data)
-        paths = changed_paths(root)
-        if not snap or paths is None:
-            return
-        state = {'paths': paths, 'guarded': {k: _sig(p) for k, p in guarded_files(board, root).items()}}
-        with open(snap, 'w', encoding='utf-8') as f:
-            json.dump(state, f)
-        return
-
-    if mode == 'claims-check':  # PostToolUse Bash: warn (cannot block) when the command changed others' files
-        snap = snapshot_file(root, data)
-        if not snap or not os.path.isfile(snap):
-            return
-        try:
-            with open(snap, encoding='utf-8') as f:
-                before = json.load(f)
-            os.remove(snap)
-        except Exception:
-            return
-        after = changed_paths(root)
-        if after is None:
-            return
-        old = before.get('paths') or {}
-        touched = sorted(p for p in set(old) | set(after) if old.get(p, 'absent') != after.get(p, 'absent'))
-        rows = [c for c in table(os.path.join(board, 'claims.md')) if len(c) >= 2 and c[0]]
-        hits = []
-        for rel in touched:
-            owners = claim_owners(rows, rel)
-            if len(owners) > 1:
-                hits.append(f'{rel} (claims tie: {", ".join(sorted(owners))})')
-            elif owners and next(iter(owners)) == LOCKED:
-                hits.append(f'{rel} (locked)')
-            elif owners and next(iter(owners)) != name:
-                hits.append(f'{rel} (claimed by "{next(iter(owners))}")')
-        if not is_lead(cfg, root):
-            for k, p in guarded_files(board, root).items():
-                if (before.get('guarded') or {}).get(k) != _sig(p):
-                    hits.append(f'{k} (the lead\'s board file)')
-        if not hits:
-            return
-        who = name or ('lead' if is_lead(cfg, root) else os.path.basename(root))
-        try:
-            with open(os.path.join(board, 'log.md'), 'a', encoding='utf-8') as f:
-                f.write(f'- {time.strftime("%Y-%m-%d %H:%M")} {who}: CLAIMS-WARN {"; ".join(hits)[:400]} (by Bash)\n')
-        except Exception:
-            pass
-        block('[mjr claims] this Bash command changed files that are not yours:\n  ' + '\n  '.join(hits) +
-              '\nPut them back as they were (only your own changes to them), then tell the lead (SendMessage). '
-              'Run formatters and scripts only on paths you own.')
 
 
 if __name__ == '__main__':
