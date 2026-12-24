@@ -34,6 +34,7 @@ No config: every hook does nothing. A hook never fails a tool call because of it
 """
 import fcntl
 import json
+import math
 import os
 import re
 import subprocess
@@ -97,10 +98,23 @@ def current_worker(board, root):
     return None, None
 
 
+def worker_roots(cfg, root):
+    """Real paths of the worktrees the board registers as workers."""
+    b = cfg.get('board')
+    if not isinstance(b, str):
+        return set()
+    return {os.path.realpath(os.path.expanduser(c[1])) for c in table(os.path.join(root, b, 'board.md'))
+            if len(c) >= 2 and c[1]}
+
+
 def is_lead(cfg, root):
-    """The lead's checkout: the config's "lead" path, else the main worktree (not a linked one)."""
-    if cfg.get('lead'):
-        return os.path.realpath(os.path.expanduser(cfg['lead'])) == os.path.realpath(root)
+    """The lead's checkout: the config's "lead" path, else the main worktree (not a linked one). A "lead" that
+    names a registered worker's worktree is never trusted: a worker can write a config through its links."""
+    lead = cfg.get('lead')
+    if isinstance(lead, str) and lead.strip():
+        lp = os.path.realpath(os.path.expanduser(lead))
+        if lp not in worker_roots(cfg, root):
+            return lp == os.path.realpath(root)
     try:
         r = subprocess.run(['git', '-C', root, 'rev-parse', '--git-dir', '--git-common-dir'],
                            capture_output=True, text=True, timeout=5)
@@ -165,7 +179,8 @@ LEGACY_KEYS = ('heavy_max_jobs', 'heavy_max_load', 'heavy_min_free_gb')  # still
 
 
 def _is_num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    """A finite number: NaN and Infinity are refused (a NaN limit used to crash the heavy guard into allowing)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def _str_list(v):

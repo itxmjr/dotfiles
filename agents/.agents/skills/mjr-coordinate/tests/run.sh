@@ -114,12 +114,24 @@ cli "$T/wt-a" mode auto
 check 'worker may not set the mode'           '[[ $RC == 2 && $ERR == *"only the lead"* && $(head -1 "$B/mode.md") == ask ]]'
 cli "$M" mode sideways
 check 'unknown mode refused'                  '[[ $RC == 2 && $ERR == *"unknown mode"* ]]'
-cfg "{\"board\": \".mjr\", \"lead\": \"$T/wt-b\"}"
-cli "$T/wt-b" mode auto
+cfg "{\"board\": \".mjr\", \"lead\": \"$T/wt-c\"}"
+cli "$T/wt-c" mode auto
 check 'config "lead" path may set it'         '[[ $RC == 0 && $(head -1 "$B/mode.md") == auto ]]'
 cli "$M" mode ask
 check 'then the main checkout may not'        '[[ $RC == 2 ]]'
 cfg "$BASECFG"; rm -f "$B/mode.md"
+# review #1, the exact attack: a worker writes a config read first, naming itself lead
+mkdir -p "$T/wt-a/.claude"; printf '{"board": ".mjr", "lead": "%s"}\n' "$T/wt-a" >"$T/wt-a/.claude/mjr.json"
+cli "$T/wt-a" mode auto
+check 'a worker naming itself lead may not set the mode' '[[ $RC == 2 && $ERR == *"only the lead"* && ! -f "$B/mode.md" ]]'
+cli "$T/wt-a" config set max_workers 9 x
+check '...nor change the config'              '[[ $RC == 2 && $ERR == *"only the lead"* ]]'
+cfg "{\"board\": \".mjr\", \"lead\": \"$T/wt-b\"}"
+cli "$T/wt-b" mode auto
+check 'a lead path naming a registered worker is not trusted' '[[ $RC == 2 && ! -f "$B/mode.md" ]]'
+cli "$M" mode auto
+check '...and the main checkout stays the lead' '[[ $RC == 0 ]]'
+rm -r "$T/wt-a/.claude"; cfg "$BASECFG"; rm -f "$B/mode.md"
 
 group "claims, claims-snapshot, claims-check forward to mjr-claims (the old settings paths)"
 C_SUITE="$HERE/../../mjr-claims/tests/run.sh"
@@ -205,6 +217,8 @@ check 'never-auto item refused'               '[[ $RC == 2 && $ERR == *"merge_wi
 cli "$M" config set launcher tmux;      check 'bad value refused'          '[[ $RC == 2 && $ERR == *"launcher"* ]]'
 cli "$M" config set max_workers 0;      check 'max_workers 0 refused'      '[[ $RC == 2 ]]'
 cli "$M" config set teleport 1;         check 'unknown key refused'        '[[ $RC == 2 && $ERR == *"unknown key"* ]]'
+cli "$M" config set machine.max_jobs NaN;      check 'NaN refused (review #9a)'      '[[ $RC == 2 ]] && ! grep -q NaN "$B/config.json"'
+cli "$M" config set machine.max_load Infinity; check 'Infinity refused'              '[[ $RC == 2 ]] && ! grep -q Infinity "$B/config.json"'
 cli "$T/wt-a" config set max_workers 9; check 'worker may not set config'  '[[ $RC == 2 && $ERR == *"only the lead"* ]] && grep -q "\"max_workers\": 4" "$B/config.json"'
 cli "$T/wt-a" config;                   check 'worker may read config'     '[[ $RC == 0 && $OUT == *"\"max_workers\": 4"* ]]'
 cfg '{"board": ".mjr", "auto_scope": ["plans"], "max_workers": 3}'
