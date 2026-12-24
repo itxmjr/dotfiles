@@ -170,6 +170,53 @@ edit "$T/wt-a" "$T/wt-a/tie/z.ts";        check 'equal rows, two owners: blocked
 edit "$T/wt-b" "$T/wt-b/tie/z.ts";        check 'equal rows: blocked for the other too'     '[[ $RC == 2 && $ERR == *"ambiguous"* ]]'
 edit "$T/wt-a" "$T/wt-a/gen/out.ts";      check 'locked: blocked for a worker'              '[[ $RC == 2 && $ERR == *"locked"* ]]'
 edit "$M" "$M/gen/out.ts";                check 'locked: blocked for the lead'              '[[ $RC == 2 && $ERR == *"locked"* ]]'
+echo '| web/(app)/**/[orgId]/* | b | 2026-12-24 |' >>"$B/claims.md"
+edit "$T/wt-a" "$T/wt-a/web/(app)/dash/[orgId]/page.tsx"; check '[orgId] under (app)/**: literal' '[[ $RC == 2 && $ERR == *"\"b\""* ]]'
+edit "$T/wt-a" "$T/wt-a/web/(app)/dash/orgId/page.tsx";   check '...and not a character class'    '[[ $RC == 0 ]]'
+
+group "claims: only the lead edits the board config"
+edit "$T/wt-a" "$T/wt-a/.mjr/config.json"; check 'config.json from a worker: blocked'       '[[ $RC == 2 && $ERR == *"board config"* ]]'
+edit "$M" "$B/config.json";                check 'config.json from the lead: allowed'       '[[ $RC == 0 ]]'
+mkdir -p "$T/wt-c/.claude" && echo '{"board": ".mjr"}' >"$T/wt-c/.claude/mjr.json"
+edit "$T/wt-c" "$T/wt-c/.claude/mjr.json"; check '.claude/mjr.json (the config read): blocked' '[[ $RC == 2 && $ERR == *"board config"* ]]'
+rm -r "$T/wt-c/.claude"
+
+group "claims: files changed by a Bash command"
+mkdir -p "$T/wt-a/src/a" "$T/wt-a/src/b"
+echo one >"$T/wt-a/src/a/f.ts"; echo one >"$T/wt-a/src/b/g.ts"; echo one >"$T/wt-a/src/b/h.ts"
+git -C "$T/wt-a" add src && git -C "$T/wt-a" commit -q -m files
+pre()  { run claims-snapshot "$T/wt-a" "{\"cwd\":\"$T/wt-a\",\"session_id\":\"s1\",\"tool_input\":{\"command\":\"x\"}}"; }
+post() { run claims-check "$1" "{\"cwd\":\"$1\",\"session_id\":\"s1\",\"tool_input\":{\"command\":\"x\"}}"; }
+pre; echo two >"$T/wt-a/src/b/g.ts"; post "$T/wt-a"
+check "another worker's file changed: warned"   '[[ $RC == 2 && $ERR == *"src/b/g.ts (claimed by \"b\")"* ]]'
+check '...and a CLAIMS-WARN log line'           'tail -1 "$B/log.md" | grep -q "a: CLAIMS-WARN src/b/g.ts"'
+pre; echo two >"$T/wt-a/src/a/f.ts"; post "$T/wt-a"
+check 'own file changed: silent'                '[[ $RC == 0 && -z $ERR ]]'
+pre; post "$T/wt-a"
+check 'already-dirty file left alone: silent'   '[[ $RC == 0 ]]'
+pre; echo three >>"$T/wt-a/src/b/g.ts"; post "$T/wt-a"
+check 'already-dirty file changed again: warned' '[[ $RC == 2 && $ERR == *"src/b/g.ts"* ]]'
+pre; git -C "$T/wt-a" checkout -q -- src/b/g.ts; post "$T/wt-a"
+check 'restored by git checkout: warned too'    '[[ $RC == 2 && $ERR == *"src/b/g.ts"* ]]'
+pre; echo new >"$T/wt-a/src/b/new.ts"; post "$T/wt-a"
+check 'new file in their folder: warned'        '[[ $RC == 2 && $ERR == *"src/b/new.ts"* ]]'
+rm "$T/wt-a/src/b/new.ts"
+pre; rm "$T/wt-a/src/b/h.ts"; post "$T/wt-a"
+check 'their file deleted: warned'              '[[ $RC == 2 && $ERR == *"src/b/h.ts"* ]]'
+git -C "$T/wt-a" checkout -q -- src/b/h.ts
+pre; echo auto >"$B/mode.md"; post "$T/wt-a"
+check 'mode.md changed from a worker: warned'   '[[ $RC == 2 && $ERR == *"mode.md"* ]]'
+rm -f "$B/mode.md"
+pre; cfg "$BASECFG"; post "$T/wt-a"
+check 'config changed from a worker: warned'    '[[ $RC == 2 && $ERR == *"config.json"* ]]'
+run claims-snapshot "$M" "{\"cwd\":\"$M\",\"session_id\":\"s2\"}"; cfg "$BASECFG"
+run claims-check "$M" "{\"cwd\":\"$M\",\"session_id\":\"s2\"}"
+check 'config changed from the lead: silent'    '[[ $RC == 0 ]]'
+post "$T/wt-a"
+check 'no snapshot: silent'                     '[[ $RC == 0 ]]'
+check 'snapshot removed after the check'        '! ls "$(git -C "$T/wt-a" rev-parse --absolute-git-dir)"/mjr-claims-snapshot-* >/dev/null 2>&1'
+git -C "$T/wt-a" checkout -q -- src/a/f.ts
+check 'snapshot is not in the work tree'        '[[ -z $(git -C "$T/wt-a" status --porcelain) ]]'
 
 group "heavy"
 bash_cmd "$T/wt-a" "ls -la";           check 'not heavy: allowed'                 '[[ $RC == 0 ]]'
