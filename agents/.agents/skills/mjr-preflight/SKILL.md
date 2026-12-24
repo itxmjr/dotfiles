@@ -27,8 +27,8 @@ RUN or REUSE, with the reason:
   as a migration version no longer sorts after the base's newest (rename first).
 - when everything is reused it prints the line for the pull-request body.
 
-Config: the `"preflight"` key of `.claude/mjr.json` or `.mjr/config.json`:
-`{"runs": "<saved runs dir>", "base": "origin/<branch>", "jobs": {"<job>": "*" | ["<glob>"]},
+Config: the `"preflight"` key of `.claude/mjr.json` or `.mjr/config.json` (all optional):
+`{"runs": "<saved runs dir; default: <board>/results/preflight with a board, else <git-dir>/preflight>", "base": "origin/<branch>", "jobs": {"<job>": "*" | ["<glob>"]},
 "tests": ["<test globs that may read source>"], "no_effect": ["<globs no check reads>"],
 "order_sensitive": ["supabase/migrations/*.sql"]}`. Leave `no_effect` empty unless you are sure nothing reads
 those files (tests often read docs and baselines).
@@ -47,10 +47,15 @@ never dropped.
 
 - Start from a clean install the way CI does (`npm ci`, `uv sync --frozen`, `pip install -r …`), not from a
   stale `node_modules`.
+- **Always force:** a task runner's cache replays old results (and can hide skipped tests when its cache key
+  ignores an environment variable). Run with its no-cache flag (`turbo run <task> --force`, `nx … --skip-nx-cache`,
+  or the repo's equivalent); a cached result is never evidence.
+- A first run may download tools or test servers (a database, a workflow test server): allow for it in the
+  timeout, and say in the table when a step failed on a download rather than on the code.
 - Run long jobs in the background and wait; independent jobs may run side by side, as CI runs them.
 - **One heavy run per machine at a time** (a database job, a full suite). Queue behind a running one with
-  `python3 -I "$HOME/.claude/skills/mjr-coordinate/hooks/mjr_hooks.py" wait-heavy && <command>` (or the
-  repo's lock file). Never a hand-made `pgrep -f`/`ps | grep` loop: it matches its own shell and waits forever.
+  `python3 -I "$HOME/.claude/skills/mjr-machine/hooks/mjr_machine.py" wait-heavy && <command>` (or the
+  repo's lock file; see `mjr-machine`). Never a hand-made `pgrep -f`/`ps | grep` loop: it matches its own shell and waits forever.
 - Never edit a guard test, a baseline or a snapshot to get to green. Change the code, or report the failure.
 - A failure is reported with the relevant lines of its log.
 
@@ -72,8 +77,9 @@ Checks on <sha> (clean install, full run):
 - Numbers are copied from the output, never rounded or retyped from memory.
 - Say what kind of run it was: full or partial, clean install or not, committed head or uncommitted changes.
   **Only a full run on the committed head is pull-request evidence.** A partial run is for the inner loop.
-- Save the table and the logs under a folder git ignores (for example `$(git rev-parse --git-dir)/preflight/
-  <time>-<sha>/`), so they survive a reboot and never get committed. Save `record.json` beside them
+- Save the table and the logs in the folder the planner prints as "saved runs" (`<board>/results/preflight/`
+  with a board, so every worktree shares them and they outlive a removed worktree; else `<git-dir>/preflight/`),
+  as `<UTC time>-<sha>/`, so they survive a reboot and never get committed. Save `record.json` beside them
   (`{"sha", "dirty", "clean", "base", "jobs": {job: "pass"|"fail"}, "rows": {job: [table rows]}}`): it is what
   the planner reuses.
 - A reused row says so: `pass (reused from <sha>)`, and the header names the reused jobs. Reuse is evidence only

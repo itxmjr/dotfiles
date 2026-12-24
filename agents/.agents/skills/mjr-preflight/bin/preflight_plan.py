@@ -8,7 +8,9 @@ Reads the project's preflight config (the "preflight" key of .claude/mjr.json or
   {"runs": "<dir of saved runs>", "base": "origin/<branch>", "jobs": {"<job>": ["<glob>", ...] | "*"},
    "tests": ["<globs of test files>"], "no_effect": ["<globs that no check reads>"],
    "order_sensitive": ["<globs whose new names must sort after the base's newest, e.g. migrations>"]}
-A saved run is a folder under "runs" with record.json ({"sha", "dirty", "clean", "base", "jobs": {job: "pass"|"fail"},
+"runs" defaults to <board>/results/preflight when the config names a board folder that exists (shared by every
+worktree), else <git-dir>/preflight; the plan prints the folder it read ("saved runs: …"), and that is where
+mjr-preflight saves new runs. A saved run is a folder under "runs" with record.json ({"sha", "dirty", "clean", "base", "jobs": {job: "pass"|"fail"},
 "rows": {job: [table rows]}}). Older runs with only evidence.md are read from its header and rows.
 
 For each job it finds the newest green run on an ancestor of HEAD and compares that run's commit with HEAD:
@@ -59,13 +61,28 @@ def match(path, globs):
     return False
 
 
-def load_cfg(root):
+def load_full_cfg(root):
     for rel in ('.claude/mjr.json', '.mjr/config.json'):
         p = os.path.join(root, rel)
         if os.path.isfile(p):
             with open(p, encoding='utf-8') as f:
-                return json.load(f).get('preflight') or {}
+                return json.load(f)
     return {}
+
+
+def load_cfg(root):
+    return load_full_cfg(root).get('preflight') or {}
+
+
+def runs_dir(root, cfg):
+    """Where saved runs live: preflight.runs; else, with a board, <board>/results/preflight (shared by every
+    worktree, and it outlives a removed one); else <git-dir>/preflight. Relative paths are from the repo root."""
+    if cfg.get('runs'):
+        return os.path.join(root, cfg['runs'])
+    board = load_full_cfg(root).get('board')
+    if isinstance(board, str) and os.path.isdir(os.path.join(root, board)):
+        return os.path.join(root, board, 'results', 'preflight')
+    return os.path.join(git(root, 'rev-parse', '--absolute-git-dir').strip(), 'preflight')
 
 
 def legacy_record(d):
@@ -151,11 +168,12 @@ def plan(root, over=None):
     base = cfg.get('base') or 'origin/main'
     head = git(root, 'rev-parse', cfg.get('head') or 'HEAD').strip()
     dirty = not cfg.get('head') and bool(git(root, 'status', '--porcelain', '--untracked-files=no').strip())
-    recs = records(root, os.path.join(root, cfg['runs']) if cfg.get('runs') else None)
+    runs = runs_dir(root, cfg)
+    recs = records(root, runs)
     mb = git(root, 'merge-base', head, base, ok=True).strip()
     branch_files = set(git(root, 'diff', '--name-only', mb, head).split()) if mb else None
 
-    res = {'head': head[:8], 'dirty': dirty, 'base': base, 'jobs': {}, 'run_tests': [], 'notes': []}
+    res = {'head': head[:8], 'dirty': dirty, 'base': base, 'runs': runs, 'jobs': {}, 'run_tests': [], 'notes': []}
     if dirty:
         res['notes'].append('uncommitted changes: only committed files are compared; commit first for evidence')
 
@@ -223,7 +241,7 @@ def plan(root, over=None):
 
 
 def text(res):
-    out = [f'preflight plan for {res["head"]} (base {res["base"]})']
+    out = [f'preflight plan for {res["head"]} (base {res["base"]}; saved runs: {res["runs"]})']
     for job, e in res['jobs'].items():
         line = f'  {job:<9} {e["do"].upper():<6} {e["why"]}'
         if e['do'] == 'reuse':

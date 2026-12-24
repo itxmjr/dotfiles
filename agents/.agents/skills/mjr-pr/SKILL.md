@@ -65,7 +65,9 @@ spec file, and the body points to it.
   on a plausible input is fixed or guarded first; only what the checks cannot see is listed.
 - **A changed existing test** is named, with who approved the change. If nobody did, stop and ask.
 - **Credit earlier work** plainly ("builds on #123") and name anything taken from another PR.
-- **No private paths, secrets, internal tool names or AI tool names** in the title, body or commit message.
+- **No private paths, secrets, internal tool names or AI tool names** in the title, body or commit message,
+  and none of the project's `private_words` (the board config's list: client, person and internal names). Grep
+  the final title and body for each word, case-insensitive, and list the check under what you checked.
   Mention a person (`@name`) only with their real login and only when you mean to notify them.
 
 ## Check the body before handing it over

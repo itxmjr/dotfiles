@@ -24,9 +24,12 @@ Project instructions win. If the repo's CLAUDE.md, AGENTS.md or private instruct
    credentials, build output, scratch folders. If they show in `git status`, list them under "Left out".
 5. **Stage exact paths only.** Never `git add .`, `git add -A` or `git commit -a`.
 6. **Never turn off signing or hooks**: no `--no-gpg-sign`, no `-c commit.gpgsign=false`, no `--no-verify`.
-   If commits are signed, a passphrase window may open on the user's screen; say so before you run it.
+   If commits are signed, a passphrase window may open on the user's screen; say so before you run it. If
+   signing fails or times out (nobody answered the prompt): stop, unstage what you staged, and report it as
+   blocked with the error, asking the user to unlock the key. Never retry unsigned.
 7. **No AI tool names in commits**: no `Co-Authored-By`, no "Generated with", no session links. The author is
-   the user's own git identity.
+   the user's own git identity. No private words either: if the project's config has `private_words`, grep the
+   message for each (case-insensitive) before showing the plan.
 8. **No red gate.** Never commit while the checks the plan names are failing.
 
 ## Workflow
